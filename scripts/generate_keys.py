@@ -48,7 +48,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEFAULT_INPUT_DIR = os.path.join(ROOT, "planilhas")
 DEFAULT_OUTPUT_DIR = os.path.join(ROOT, "public", "data")
 EXTENSIONS = (".xlsx", ".xlsm", ".xls", ".csv")
-NA_VALUES = {"", "NA", "N/A", "NULL", "NONE", "NAN", "-"}
+NA_VALUES = {"", "NA", "N/A", "NULL", "NONE", "NAN"}
 PREFERRED_SHEETS = ("tabela_completa", "dados", "data", "manual", "ia")
 
 # Ordem das colunas no CSV final (as que não existirem são ignoradas;

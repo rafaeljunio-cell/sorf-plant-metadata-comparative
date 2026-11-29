@@ -98,6 +98,12 @@ export const AboutPage: React.FC<AboutPageProps> = ({ articles, manualData, iaDa
             e <code className="font-mono">evidence_per_orf</code>, para servirem de filtro; os valores originais continuam disponíveis.
           </p>
           <p className="text-slate-500 italic">
+            No modo Comparar, um par é marcado como divergente quando os dois braços preencheram o mesmo campo
+            do ORF com valores diferentes (tipo, cromossomo, fita, coordenadas, transcrito, gene, tamanhos, códon
+            de início, sequências, evidência e tecido). Campo vazio de um lado aparece como "preenchido só de um lado"
+            na ficha, e campos descritivos do estudo (condição, fonte de dados, métodos) não marcam divergência.
+          </p>
+          <p className="text-slate-500 italic">
             Atenção às coordenadas: na curadoria manual, Start_orf aparece em contagem a partir de 0, e na IA a partir de 1
             (ver coord_system). Por isso muitos Start_orf diferem em exatamente 1 posição.
           </p>

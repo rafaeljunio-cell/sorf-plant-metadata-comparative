@@ -21,7 +21,7 @@ export const CompareView: React.FC<CompareViewProps> = ({
   const [searchTerm, setSearchTerm] = useState('');
   const deferredSearchTerm = useDeferredValue(searchTerm);
   const [selectedArticle, setSelectedArticle] = useState('ALL');
-  const [statusFilter, setStatusFilter] = useState('ALL');
+  const [statusFilter, setStatusFilter] = useState('both');
   const [hoveredKey, setHoveredKey] = useState<string | null>(null);
 
   // Paginação
@@ -288,6 +288,10 @@ export const CompareView: React.FC<CompareViewProps> = ({
                             <span className="px-1.5 py-0.5 rounded bg-slate-200 text-slate-600 text-[10px] font-medium">
                               Ausente
                             </span>
+                          ) : row.status !== 'both' ? (
+                            <span className={`px-1.5 py-0.5 rounded text-[10px] font-semibold border ${row.status === 'ia_only' ? 'bg-orange-50 text-orange-800 border-orange-300' : 'bg-blue-50 text-blue-800 border-blue-300'}`}>
+                              {row.status === 'ia_only' ? 'Só IA' : 'Só Manual'}
+                            </span>
                           ) : row.hasDivergence ? (
                             <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-300 text-[10px] font-semibold">
                               <AlertTriangle className="w-2.5 h-2.5 text-amber-600" />
@@ -404,6 +408,10 @@ export const CompareView: React.FC<CompareViewProps> = ({
                           {isMissing ? (
                             <span className="px-1.5 py-0.5 rounded bg-slate-200 text-slate-600 text-[10px] font-medium">
                               Ausente
+                            </span>
+                          ) : row.status !== 'both' ? (
+                            <span className={`px-1.5 py-0.5 rounded text-[10px] font-semibold border ${row.status === 'ia_only' ? 'bg-orange-50 text-orange-800 border-orange-300' : 'bg-blue-50 text-blue-800 border-blue-300'}`}>
+                              {row.status === 'ia_only' ? 'Só IA' : 'Só Manual'}
                             </span>
                           ) : row.hasDivergence ? (
                             <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-300 text-[10px] font-semibold">

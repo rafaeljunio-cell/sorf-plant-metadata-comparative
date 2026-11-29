@@ -1,10 +1,11 @@
 import React, { useState, useMemo, useRef, useDeferredValue } from 'react';
-import { AlignedComparisonRow } from '../types/sorf';
+import { AlignedComparisonRow, ArticleInfo } from '../types/sorf';
 import { Search, AlertTriangle, CheckCircle2, ChevronLeft, ChevronRight, Eye } from 'lucide-react';
 import { ColumnHeaderWithTooltip } from './ColumnHeaderWithTooltip';
 
 interface CompareViewProps {
   alignedRows: AlignedComparisonRow[];
+  articles?: ArticleInfo[];
   allColumns: string[];
   defaultColumns: string[];
   onSelectComparison: (row: AlignedComparisonRow) => void;
@@ -12,6 +13,7 @@ interface CompareViewProps {
 
 export const CompareView: React.FC<CompareViewProps> = ({
   alignedRows,
+  articles = [],
   defaultColumns,
   onSelectComparison,
 }) => {
@@ -39,6 +41,14 @@ export const CompareView: React.FC<CompareViewProps> = ({
       manualTableRef.current.scrollLeft = iaTableRef.current.scrollLeft;
     }
   };
+
+  // Artigos presentes nos dados (na ordem da tabela de artigos)
+  const articleOptions = useMemo(() => {
+    const present = new Set(alignedRows.map((r) => r.artigo));
+    const ordered = articles.map((a) => a.artigo).filter((a) => present.has(a));
+    const extra = Array.from(present).filter((a) => !ordered.includes(a)).sort();
+    return [...ordered, ...extra];
+  }, [alignedRows, articles]);
 
   // Colunas prioritárias de comparação
   const compareColumns = useMemo(() => {
@@ -162,10 +172,9 @@ export const CompareView: React.FC<CompareViewProps> = ({
                 className="bg-transparent focus:outline-none text-slate-700 font-medium cursor-pointer text-xs py-0.5"
               >
                 <option value="ALL">Todos</option>
-                <option value="P1">P1</option>
-                <option value="P2">P2</option>
-                <option value="P3">P3</option>
-                <option value="P4">P4</option>
+                {articleOptions.map((a) => (
+                  <option key={a} value={a}>{a}</option>
+                ))}
               </select>
             </div>
 

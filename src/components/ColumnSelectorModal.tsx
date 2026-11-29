@@ -40,7 +40,7 @@ export const ColumnSelectorModal: React.FC<ColumnSelectorModalProps> = ({
           <div>
             <h3 className="text-lg font-bold text-slate-800">Gerenciar Colunas da Tabela</h3>
             <p className="text-xs text-slate-500">
-              Selecione quais das 55+ colunas da tabela_completa deseja exibir
+              Selecione quais colunas do modelo de curadoria deseja exibir
             </p>
           </div>
           <button

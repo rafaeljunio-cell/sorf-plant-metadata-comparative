@@ -1,0 +1,33 @@
+name: Verificar build (Pull Requests)
+
+on:
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Importar planilhas
+        run: |
+          pip install pandas openpyxl xlrd
+          python scripts/generate_keys.py
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+
+      - name: Build
+        run: |
+          npm ci
+          npm run build

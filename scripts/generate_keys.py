@@ -2,35 +2,42 @@
 """
 generate_keys.py
 ================
-Importa as planilhas do braço Manual e do braço IA e gera os CSVs que o site lê.
+Importa as planilhas de curadoria (Manual e IA) e gera os CSVs que o site lê.
 
-USO MAIS SIMPLES (modo automático)
-----------------------------------
-1. Coloque as planilhas na pasta `planilhas/` na raiz do projeto:
-       planilhas/manual.xlsx
-       planilhas/ia.xlsx
-       planilhas/metricas.xlsx   (opcional)
-   Também aceita .xls ou .csv com esses mesmos nomes (maiúsculas não importam).
-2. Rode:
-       python scripts/generate_keys.py
-   ou faça push para a main: o GitHub Actions roda o script sozinho antes do build.
+USO
+---
+1. Coloque na pasta `planilhas/` (nomes sem diferenciar maiúsculas):
+       manual.xlsx  (ou .csv)
+       ia.xlsx      (ou .csv)
+       metricas.xlsx (opcional)
+       artigos.csv   (tabela de artigos: nome, espécie e DOI, como aparecem nas planilhas)
+2. Rode `python scripts/generate_keys.py` (ou `npm run importar`).
+   No GitHub, o workflow de deploy roda isso sozinho antes do build.
 
-Saída: public/data/manual.csv, public/data/ia.csv e public/data/metricas.csv
+Saída: public/data/manual.csv, ia.csv, artigos.csv e metricas.csv
 
-USO MANUAL (arquivos com outros nomes)
---------------------------------------
-    python scripts/generate_keys.py --input-manual bruto.xlsx --input-ia busca.xlsx --output-dir public/data/
-
-Regra da chave canônica:
-- Prioridade 1: artigo_Chr_Start_End_Strand   (Chr sem prefixo "chr", strand como + ou -)
-- Prioridade 2 (sem coordenadas): artigo_original_orf_id
-- Prioridade 3: artigo_orf_id
-- Se a mesma chave aparecer mais de uma vez no mesmo arquivo (ex.: mesmo sORF em
-  transcritos diferentes), acrescenta-se o original_orf_id (ou transcript_id) para
-  que nenhuma linha seja descartada no pareamento.
+O QUE O SCRIPT FAZ
+------------------
+- Identifica o artigo de cada linha pela espécie (coluna `species`), usando a
+  coluna `reconhece_especie` de planilhas/artigos.csv. A espécie é usada antes do
+  DOI porque, na planilha manual, o DOI pode ter sido incrementado pelo
+  "arrastar" do Excel. Se uma espécie tiver mais de um artigo, o DOI desempata.
+- Padroniza `species` e `DOI` a partir do artigo e guarda os valores digitados
+  em `species_planilha` e `DOI_planilha` quando forem diferentes.
+- Não acrescenta informação que não esteja nas planilhas: as colunas derivadas
+  abaixo apenas padronizam valores já preenchidos, e as originais são mantidas.
+- Cria colunas derivadas para consulta e filtros:
+    orf_type  : uORF, dORF, lncORF, ncORF, uoORF, doORF, iORF, novo (ou combinações)
+    evidence  : Ribo-seq, MS, Ribo-seq + MS
+- Remove linhas sem nenhum identificador do ORF (ID, sequência ou coordenada).
+- Gera a chave de pareamento: artigo + original_orf_id. Sem ID, usa
+  transcrito + Start_orf + End_orf. Chaves repetidas recebem sufixo para não
+  perder linhas.
+- Mostra um resumo do pareamento Manual x IA por artigo.
 """
 
 import argparse
+import csv
 import os
 import re
 import sys
@@ -41,59 +48,37 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEFAULT_INPUT_DIR = os.path.join(ROOT, "planilhas")
 DEFAULT_OUTPUT_DIR = os.path.join(ROOT, "public", "data")
 EXTENSIONS = (".xlsx", ".xlsm", ".xls", ".csv")
-NA_VALUES = {"", "NA", "N/A", "NULL", "NONE", "NAN"}
-PREFERRED_SHEETS = ("tabela_completa", "dados", "data")
+NA_VALUES = {"", "NA", "N/A", "NULL", "NONE", "NAN", "-"}
+PREFERRED_SHEETS = ("tabela_completa", "dados", "data", "manual", "ia")
+
+# Ordem das colunas no CSV final (as que não existirem são ignoradas;
+# colunas extras da planilha vão para o fim).
+COLUMN_ORDER = [
+    "chave", "artigo", "species", "orf_type", "evidence",
+    "original_orf_id", "original_orf_name", "original_orf_type",
+    "transcript_id", "gene_id", "gene_name",
+    "Chr", "Strand", "Start_orf", "End_orf", "Start_gene", "End_gene", "coord_system",
+    "orf_lenght", "aa_lenght", "start_codon", "aa_orf_sequence", "nt_orf_sequence",
+    "evidence_per_orf", "original_evidence", "tissue_or_cell", "condition",
+    "associated_peptide_id", "signal_peptide", "conservation", "functional_information",
+    "gene_lenght", "original_genome_version", "data_source", "DOI",
+    "species_planilha", "DOI_planilha", "Responsável",
+]
+INT_COLS = ("Start_orf", "End_orf", "Start_gene", "End_gene", "orf_lenght", "aa_lenght",
+            "gene_lenght", "Start", "End")
 
 
+# ---------------------------------------------------------------- utilidades
 def is_missing(val) -> bool:
-    return val is None or (isinstance(val, float) and pd.isna(val)) or str(val).strip().upper() in NA_VALUES
+    if val is None:
+        return True
+    if isinstance(val, float) and pd.isna(val):
+        return True
+    return str(val).strip().upper() in NA_VALUES
 
 
 def clean(val) -> str:
     return "" if is_missing(val) else str(val).strip()
-
-
-def find_input(input_dir: str, base_name: str):
-    """Procura planilhas/<base_name>.(xlsx|xls|csv) sem diferenciar maiúsculas."""
-    if not os.path.isdir(input_dir):
-        return None
-    for ext in EXTENSIONS:
-        for fname in sorted(os.listdir(input_dir)):
-            if fname.startswith("~$"):  # arquivo temporário do Excel aberto
-                continue
-            if fname.lower() == base_name + ext:
-                return os.path.join(input_dir, fname)
-    return None
-
-
-def read_table(filepath: str) -> pd.DataFrame:
-    if filepath.lower().endswith(".csv"):
-        # Aceita CSV com vírgula, ponto e vírgula ou tab (Excel em português salva com ";")
-        for enc in ("utf-8-sig", "cp1252", "latin-1"):
-            try:
-                return pd.read_csv(filepath, dtype=str, keep_default_na=False,
-                                   sep=None, engine="python", encoding=enc)
-            except UnicodeDecodeError:
-                continue
-    sheets = pd.ExcelFile(filepath).sheet_names
-    sheet = next((s for s in sheets if s.strip().lower() in PREFERRED_SHEETS), sheets[0])
-    if len(sheets) > 1:
-        print(f"    [*] Planilha com {len(sheets)} abas; usando a aba '{sheet}'.")
-    return pd.read_excel(filepath, sheet_name=sheet, dtype=str, keep_default_na=False)
-
-
-def norm_chr(val) -> str:
-    s = clean(val)
-    return re.sub(r"^chr(omosome)?[_\s]*", "", s, flags=re.IGNORECASE)
-
-
-def norm_strand(val) -> str:
-    s = clean(val).lower()
-    if s in ("+", "1", "+1", "plus", "forward", "fwd"):
-        return "+"
-    if s in ("-", "-1", "minus", "reverse", "rev"):
-        return "-"
-    return clean(val)
 
 
 def norm_int(val) -> str:
@@ -107,115 +92,260 @@ def norm_int(val) -> str:
         return s
 
 
-def build_chave(row) -> str:
-    artigo = clean(row.get("artigo")) or "P1"
-    chr_val = norm_chr(row.get("Chr"))
-    start_val = norm_int(row.get("Start"))
-    end_val = norm_int(row.get("End"))
-    strand_val = norm_strand(row.get("Strand"))
-    if chr_val and start_val and end_val and strand_val:
-        return f"{artigo}_{chr_val}_{start_val}_{end_val}_{strand_val}"
-    for col in ("original_orf_id", "orf_id"):
-        v = clean(row.get(col))
-        if v:
-            return f"{artigo}_{v}"
-    return f"{artigo}_row_{row.name}"
+def norm_doi(val) -> str:
+    s = clean(val).lower()
+    s = re.sub(r"^(https?://)?(dx\.)?doi\.org/", "", s)
+    return s.removeprefix("doi:").strip()
+
+
+def find_input(input_dir: str, base_name: str):
+    if not os.path.isdir(input_dir):
+        return None
+    for ext in EXTENSIONS:
+        for fname in sorted(os.listdir(input_dir)):
+            if fname.startswith("~$"):  # arquivo temporário do Excel aberto
+                continue
+            if fname.lower() == base_name + ext:
+                return os.path.join(input_dir, fname)
+    return None
+
+
+def read_table(filepath: str) -> pd.DataFrame:
+    if filepath.lower().endswith(".csv"):
+        # Aceita vírgula, ponto e vírgula ou tab e as codificações comuns do Excel
+        for enc in ("utf-8-sig", "cp1252", "latin-1"):
+            try:
+                return pd.read_csv(filepath, dtype=str, keep_default_na=False,
+                                   sep=None, engine="python", encoding=enc)
+            except UnicodeDecodeError:
+                continue
+    sheets = pd.ExcelFile(filepath).sheet_names
+    sheet = next((s for s in sheets if s.strip().lower() in PREFERRED_SHEETS), sheets[0])
+    if len(sheets) > 1:
+        print(f"    [*] Planilha com {len(sheets)} abas; usando a aba '{sheet}'.")
+    return pd.read_excel(filepath, sheet_name=sheet, dtype=str, keep_default_na=False)
+
+
+def rel(path: str) -> str:
+    try:
+        return os.path.relpath(path, ROOT)
+    except ValueError:
+        return path
+
+
+# ---------------------------------------------------------------- artigos
+def load_articles(path):
+    if not path or not os.path.exists(path):
+        return []
+    arts = []
+    with open(path, encoding="utf-8-sig") as fh:
+        for row in csv.DictReader(fh):
+            row = {k.strip(): (v or "").strip() for k, v in row.items() if k}
+            if not row.get("artigo"):
+                continue
+            pat = row.get("reconhece_especie") or row.get("especie", "")
+            row["_re"] = re.compile(pat, re.IGNORECASE) if pat else None
+            row["_doi"] = norm_doi(row.get("doi"))
+            arts.append(row)
+    return arts
+
+
+def match_article(species: str, doi: str, articles):
+    doi_n = norm_doi(doi)
+    by_species = [a for a in articles if a["_re"] and species and a["_re"].search(species)]
+    if len(by_species) == 1:
+        return by_species[0]
+    pool = by_species or articles
+    by_doi = [a for a in pool if a["_doi"] and a["_doi"] == doi_n]
+    if by_doi:
+        return by_doi[0]
+    return by_species[0] if by_species else None
+
+
+# ---------------------------------------------------------------- derivadas
+ORF_TOKENS = [
+    (r"lnc", "lncORF"),
+    (r"overlap[_ ]?uorf", "uoORF"),
+    (r"overlap[_ ]?dorf", "doORF"),
+    (r"\buorf", "uORF"),
+    (r"\bdorf", "dORF"),
+    (r"internal|\biorf", "iORF"),
+    (r"ncorf", "ncORF"),
+    (r"novel", "novo"),
+]
+
+
+def std_orf_type(val: str) -> str:
+    s = clean(val)
+    if not s:
+        return ""
+    s = re.sub(r"\[[^\]]*\]|\([^)]*\)", " ", s)  # remove [D], [S1A_uORFs], (CiPS ...)
+    found = []
+    for part in re.split(r"[;|/,]", s):
+        p = part.strip().lower()
+        if not p:
+            continue
+        for pat, label in ORF_TOKENS:
+            if re.search(pat, p):
+                if label not in found:
+                    found.append(label)
+                break
+    return " / ".join(found) if found else clean(val)
+
+
+def std_evidence(per_orf: str, original: str) -> str:
+    s = (clean(per_orf) or clean(original)).lower()
+    if not s:
+        return ""
+    ribo = bool(re.search(r"ribo|cips|footprint|periodicity", s))
+    ms = bool(re.search(r"\bms\b|maxquant|proteome discoverer|^pd_|lc-ms|mass spec|espectrometria", s))
+    if ribo and ms:
+        return "Ribo-seq + MS"
+    if ribo:
+        return "Ribo-seq"
+    if ms:
+        return "MS"
+    return "Outra"
+
+
+def build_key(row) -> str:
+    art = row["artigo"] or "sem_artigo"
+    oid = clean(row.get("original_orf_id"))
+    if oid:
+        return f"{art}|{oid}"
+    tx = clean(row.get("transcript_id")) or clean(row.get("original_orf_name")).split(":")[0]
+    start = norm_int(row.get("Start_orf", row.get("Start")))
+    end = norm_int(row.get("End_orf", row.get("End")))
+    if start and end:
+        return f"{art}|{tx or clean(row.get('Chr'))}:{start}-{end}"
+    seq = clean(row.get("aa_orf_sequence")).upper().rstrip("*")
+    return f"{art}|seq:{seq}" if seq else f"{art}|linha_{row.name}"
 
 
 def dedupe_keys(df: pd.DataFrame) -> int:
-    dup_mask = df["chave"].duplicated(keep=False)
-    n = int(dup_mask.sum())
-    if n == 0:
-        return 0
-    for idx in df.index[dup_mask]:
-        extra = clean(df.at[idx, "original_orf_id"]) if "original_orf_id" in df.columns else ""
-        if not extra and "transcript_id" in df.columns:
-            extra = clean(df.at[idx, "transcript_id"])
-        if extra:
-            df.at[idx, "chave"] = f"{df.at[idx, 'chave']}__{extra}"
-    # Qualquer duplicata que sobrar recebe um contador
-    counts = df.groupby("chave").cumcount()
-    still = df["chave"].duplicated(keep=False)
-    df.loc[still, "chave"] = df.loc[still, "chave"] + "__" + (counts[still] + 1).astype(str)
+    dup = df["chave"].duplicated(keep=False)
+    n = int(dup.sum())
+    if n:
+        df.loc[dup, "chave"] = df.loc[dup, "chave"] + "#" + (df[dup].groupby("chave").cumcount() + 1).astype(str)
     return n
 
 
-def process_file(filepath: str, output_csv: str, default_artigo: str = "P1") -> pd.DataFrame:
-    print(f"[*] Lendo: {os.path.relpath(filepath, ROOT)}")
+# ---------------------------------------------------------------- processamento
+def process_file(filepath, output_csv, articles, label):
+    print(f"[*] Lendo {label}: {rel(filepath)}")
     df = read_table(filepath)
     df.columns = [str(c).strip() for c in df.columns]
     df = df.loc[:, [c for c in df.columns if c and not c.startswith("Unnamed")]]
-    df = df[~df.apply(lambda r: all(is_missing(v) for v in r), axis=1)].reset_index(drop=True)
+    df = df.apply(lambda s: s.map(clean))
 
-    if "artigo" not in df.columns or df["artigo"].map(is_missing).all():
-        if "source" in df.columns:
-            print("    [*] Coluna 'artigo' ausente; usando a coluna 'source'.")
-            df["artigo"] = df["source"].map(clean)
-        else:
-            print(f"    [!] Coluna 'artigo' ausente; usando '{default_artigo}'.")
-            df["artigo"] = default_artigo
-    df["artigo"] = df["artigo"].map(clean).replace("", default_artigo)
+    id_cols = [c for c in ("original_orf_id", "original_orf_name", "aa_orf_sequence", "nt_orf_sequence",
+                           "Start_orf", "transcript_id", "Start") if c in df.columns]
+    empty = df[id_cols].eq("").all(axis=1) if id_cols else pd.Series(False, index=df.index)
+    if empty.any():
+        print(f"    [!] {int(empty.sum())} linhas sem nenhum identificador do ORF foram ignoradas.")
+    df = df[~empty].reset_index(drop=True)
 
-    for col in ("Start", "End", "aa_orf_length", "nt_transcript_length"):
+    for col in INT_COLS:
         if col in df.columns:
             df[col] = df[col].map(norm_int)
 
-    # Sempre recalcula a chave para os dois braços seguirem exatamente a mesma regra
-    df["chave"] = df.apply(build_chave, axis=1)
+    # Artigo, espécie e DOI padronizados
+    if "species" not in df.columns:
+        df["species"] = ""
+    if "DOI" not in df.columns:
+        df["DOI"] = ""
+    sp_raw, doi_raw = df["species"].copy(), df["DOI"].copy()
+    arts = [match_article(s, d, articles) for s, d in zip(sp_raw, doi_raw)]
+    if "artigo" in df.columns and df["artigo"].ne("").any():
+        df["artigo"] = [a["artigo"] if a else old for a, old in zip(arts, df["artigo"])]
+    else:
+        df["artigo"] = [a["artigo"] if a else (s or "Sem artigo") for a, s in zip(arts, sp_raw)]
+    df["species"] = [a["especie"] if a else s for a, s in zip(arts, sp_raw)]
+    df["DOI"] = [a["doi"] if a else norm_doi(d) for a, d in zip(arts, doi_raw)]
+    sp_diff = sp_raw.ne(df["species"])
+    doi_diff = doi_raw.map(norm_doi).ne(df["DOI"].map(norm_doi))
+    if sp_diff.any():
+        df["species_planilha"] = sp_raw.where(sp_diff, "")
+    if doi_diff.any():
+        df["DOI_planilha"] = doi_raw.where(doi_diff, "")
+        print(f"    [!] {int(doi_diff.sum())} linhas com DOI diferente do DOI do artigo (valor original em DOI_planilha).")
+    unmatched = sum(a is None for a in arts)
+    if articles and unmatched:
+        print(f"    [!] {unmatched} linhas sem artigo reconhecido em planilhas/artigos.csv.")
+
+    # Colunas derivadas
+    if "original_orf_type" in df.columns:
+        df["orf_type"] = df["original_orf_type"].map(std_orf_type)
+    if "evidence_per_orf" in df.columns or "original_evidence" in df.columns:
+        df["evidence"] = [std_evidence(p, o) for p, o in zip(df.get("evidence_per_orf", [""] * len(df)),
+                                                             df.get("original_evidence", [""] * len(df)))]
+
+    df["chave"] = df.apply(build_key, axis=1)
     n_dup = dedupe_keys(df)
     if n_dup:
-        print(f"    [!] {n_dup} linhas compartilhavam a mesma coordenada; chave estendida com original_orf_id.")
+        print(f"    [!] {n_dup} linhas com chave repetida receberam sufixo #n.")
 
-    cols = ["chave", "artigo"] + [c for c in df.columns if c not in ("chave", "artigo")]
-    df = df[cols].apply(lambda s: s.map(lambda v: "NA" if is_missing(v) else str(v).strip()))
+    cols = [c for c in COLUMN_ORDER if c in df.columns] + [c for c in df.columns if c not in COLUMN_ORDER]
+    df = df[cols].replace("", "NA")
 
     os.makedirs(os.path.dirname(os.path.abspath(output_csv)), exist_ok=True)
     df.to_csv(output_csv, index=False, encoding="utf-8")
-    print(f"[+] {len(df)} registros salvos em {os.path.relpath(output_csv, ROOT)}")
+    size = os.path.getsize(output_csv) / 1e6
+    print(f"[+] {len(df)} registros salvos em {rel(output_csv)} ({size:.1f} MB)")
+    for art, n in df["artigo"].value_counts().sort_index().items():
+        print(f"      {art}: {n}")
     return df
 
 
-def process_metrics(filepath: str, output_csv: str) -> None:
-    print(f"[*] Lendo métricas: {os.path.relpath(filepath, ROOT)}")
+def process_metrics(filepath, output_csv):
+    print(f"[*] Lendo métricas: {rel(filepath)}")
     df = read_table(filepath)
     df.columns = [str(c).strip() for c in df.columns]
     df.to_csv(output_csv, index=False, encoding="utf-8")
-    print(f"[+] {len(df)} linhas de métricas salvas em {os.path.relpath(output_csv, ROOT)}")
+    print(f"[+] {len(df)} linhas de métricas salvas em {rel(output_csv)}")
 
 
-def report(manual: pd.DataFrame, ia: pd.DataFrame) -> None:
-    km, ki = set(manual["chave"]), set(ia["chave"])
-    common = km & ki
-    print("\n=== Resumo do pareamento ===")
-    print(f"Manual: {len(km)} chaves | IA: {len(ki)} chaves | Em comum: {len(common)}")
+def report(manual, ia):
+    print("\n=== Pareamento Manual x IA (chave = artigo + original_orf_id) ===")
+    base = lambda s: s.str.replace(r"#\d+$", "", regex=True)
+    km, ki = set(base(manual["chave"])), set(base(ia["chave"]))
+    print(f"Total: manual={len(km)} ia={len(ki)} em comum={len(km & ki)}")
     for art in sorted(set(manual["artigo"]) | set(ia["artigo"])):
-        m = set(manual.loc[manual["artigo"] == art, "chave"])
-        i = set(ia.loc[ia["artigo"] == art, "chave"])
-        print(f"  {art}: manual={len(m)} ia={len(i)} em comum={len(m & i)}")
-    if not common:
-        print("[!] Nenhuma chave em comum: confira se Chr/Start/End/Strand e 'artigo' seguem o mesmo padrão nas duas planilhas.")
+        m = set(base(manual.loc[manual["artigo"] == art, "chave"]))
+        i = set(base(ia.loc[ia["artigo"] == art, "chave"]))
+        print(f"  {art:24} manual={len(m):6} ia={len(i):6} em comum={len(m & i):6}"
+              f" só manual={len(m - i):6} só IA={len(i - m):6}")
 
 
 def main() -> int:
     p = argparse.ArgumentParser(description="Importa as planilhas Manual e IA e gera os CSVs do site.")
-    p.add_argument("--input-manual", help="Arquivo do braço Manual (.xlsx, .xls ou .csv)")
-    p.add_argument("--input-ia", help="Arquivo do braço IA (.xlsx, .xls ou .csv)")
-    p.add_argument("--input-metricas", help="Arquivo de métricas (opcional)")
-    p.add_argument("--input-dir", default=DEFAULT_INPUT_DIR, help="Pasta das planilhas (padrão: planilhas/)")
-    p.add_argument("--output-dir", default=DEFAULT_OUTPUT_DIR, help="Pasta de saída (padrão: public/data)")
+    p.add_argument("--input-manual")
+    p.add_argument("--input-ia")
+    p.add_argument("--input-metricas")
+    p.add_argument("--artigos", help="Tabela de artigos (padrão: planilhas/artigos.csv)")
+    p.add_argument("--input-dir", default=DEFAULT_INPUT_DIR)
+    p.add_argument("--output-dir", default=DEFAULT_OUTPUT_DIR)
     args = p.parse_args()
 
     manual_in = args.input_manual or find_input(args.input_dir, "manual")
     ia_in = args.input_ia or find_input(args.input_dir, "ia")
     met_in = args.input_metricas or find_input(args.input_dir, "metricas")
+    articles = load_articles(args.artigos or os.path.join(args.input_dir, "artigos.csv"))
+    if articles:
+        print(f"[*] {len(articles)} artigos carregados de artigos.csv")
 
     if not manual_in and not ia_in:
-        print(f"Nenhuma planilha encontrada em {os.path.relpath(args.input_dir, ROOT)}/ (esperado manual.xlsx e ia.xlsx).")
+        print(f"Nenhuma planilha encontrada em {rel(args.input_dir)}/ (esperado manual.xlsx e ia.xlsx).")
         print("Os CSVs atuais de public/data foram mantidos.")
         return 0
 
-    manual = process_file(manual_in, os.path.join(args.output_dir, "manual.csv")) if manual_in else None
-    ia = process_file(ia_in, os.path.join(args.output_dir, "ia.csv")) if ia_in else None
+    manual = process_file(manual_in, os.path.join(args.output_dir, "manual.csv"), articles, "Manual") if manual_in else None
+    ia = process_file(ia_in, os.path.join(args.output_dir, "ia.csv"), articles, "IA") if ia_in else None
+    art_in = args.artigos or os.path.join(args.input_dir, "artigos.csv")
+    if os.path.exists(art_in):
+        cols = ["artigo", "especie", "doi"]
+        pd.read_csv(art_in, dtype=str, keep_default_na=False).reindex(columns=cols).fillna("") \
+            .to_csv(os.path.join(args.output_dir, "artigos.csv"), index=False, encoding="utf-8")
     if met_in:
         process_metrics(met_in, os.path.join(args.output_dir, "metricas.csv"))
     if manual is not None and ia is not None:

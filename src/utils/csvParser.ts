@@ -1,5 +1,5 @@
 import Papa from 'papaparse';
-import { SorfRecord, MetricRecord } from '../types/sorf';
+import { SorfRecord, MetricRecord, ArticleInfo } from '../types/sorf';
 
 export async function fetchAndParseSorfCsv(url: string): Promise<SorfRecord[]> {
   try {
@@ -58,6 +58,18 @@ export async function fetchAndParseMetrics(url: string): Promise<MetricRecord[]>
     });
   } catch (err) {
     console.warn(`Métricas opcionais não encontradas em ${url}:`, err);
+    return [];
+  }
+}
+
+export async function fetchArticles(url: string): Promise<ArticleInfo[]> {
+  try {
+    const response = await fetch(url);
+    if (!response.ok) return [];
+    const text = await response.text();
+    const parsed = Papa.parse<ArticleInfo>(text, { header: true, skipEmptyLines: 'greedy', transformHeader: (h) => h.trim() });
+    return parsed.data.filter((a) => a.artigo);
+  } catch {
     return [];
   }
 }

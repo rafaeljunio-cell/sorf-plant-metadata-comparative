@@ -10,3 +10,8 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# CSVs gerados a partir de planilhas/ por scripts/generate_keys.py (npm run importar)
+public/data/manual.csv
+public/data/ia.csv
+public/data/artigos.csv

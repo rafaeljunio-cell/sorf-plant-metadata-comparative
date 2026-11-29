@@ -10,20 +10,20 @@ export const COLUMN_DEFINITIONS: Record<string, ColumnDefinition> = {
   chave: {
     title: 'Chave Composta',
     category: 'Identificação & Pareamento',
-    description: 'Chave única de pareamento formada pela combinação de artigo + Chr + Start + End + Strand. Permite alinhar com precisão registros correspondentes entre os braços Manual e IA.',
-    example: 'P1_Chr1_104520_104820_+',
+    description: 'Chave de pareamento entre os braços Manual e IA: artigo + original_orf_id (ID que o artigo dá ao ORF). Sem ID, usa transcrito + Start_orf + End_orf.',
+    example: 'Medicago truncatula|LNCORF49403',
   },
   artigo: {
-    title: 'Artigo Científico',
+    title: 'Artigo',
     category: 'Origem dos Dados',
-    description: 'Código do artigo científico de onde os dados do sORF foram extraídos (P1 a P4 no projeto comparativo).',
-    example: 'P1, P2, P3, P4',
+    description: 'Artigo de onde o sORF foi extraído, identificado pela espécie estudada (veja o DOI na ficha do sORF ou na aba Sobre).',
+    example: 'Medicago truncatula, Oryza sativa',
   },
   original_orf_id: {
     title: 'ID Original do sORF',
     category: 'Identificação',
-    description: 'Identificador do sORF tal como atribuído no artigo científico ou na base de dados de origem.',
-    example: 'At1g01010.sORF1, sORF_00124',
+    description: 'Identificador do sORF tal como atribuído no artigo científico. É a base do pareamento entre Manual e IA.',
+    example: 'LNCORF49403, lncrna_10042_2_16',
   },
   orf_id: {
     title: 'ID Padronizado do sORF',
@@ -44,10 +44,10 @@ export const COLUMN_DEFINITIONS: Record<string, ColumnDefinition> = {
 
   // Classificação do ORF
   orf_type: {
-    title: 'Tipo de sORF (ORF Type)',
+    title: 'Tipo de sORF (padronizado)',
     category: 'Classificação Estrutural',
-    description: 'Classificação do pequeno ORF com base em sua posição relativa aos genes e transcritos anotados. Inclui uORF (na 5\' UTR), dORF (na 3\' UTR), lncRNA-sORF (em RNA não-codificante longo), internal/iORF (sobreposto à região codificante CDS), intergênico (entre genes) ou pseudogene-sORF.',
-    example: 'lncRNA-sORF, uORF, dORF, internal, intergenic',
+    description: 'Tipo do sORF padronizado a partir de original_orf_type, para filtrar entre artigos: uORF (5\' UTR), dORF (3\' UTR), uoORF/doORF (sobrepostos à CDS a partir da 5\'/3\' UTR), iORF (interno à CDS), lncORF (em lncRNA), ncORF (em RNA não codificante, como o artigo define) e novo. Quando o artigo atribui mais de um tipo, aparecem combinados (ex.: dORF / uORF).',
+    example: 'uORF, dORF, lncORF, ncORF, iORF',
   },
   original_orf_type: {
     title: 'Tipo de sORF Original',
@@ -163,10 +163,10 @@ export const COLUMN_DEFINITIONS: Record<string, ColumnDefinition> = {
 
   // Evidências Experimentais
   evidence: {
-    title: 'Evidência Experimental / Suporte',
+    title: 'Evidência de Tradução (padronizada)',
     category: 'Validação Biológica',
-    description: 'Método experimental ou bioinformático que comprova a tradução do sORF. Exemplos incluem Ribo-seq (perfilamento de ribossomos), espectrometria de massas (MS), RiboCrypt ou predição in silico.',
-    example: 'Ribo-seq, MS, Ribo-seq + MS, RiboCrypt',
+    description: 'Tipo de evidência de tradução do sORF, padronizado a partir de evidence_per_orf (ou original_evidence quando aquele está vazio): Ribo-seq (perfil de ribossomos, incluindo RiboTaper, RiboCode e CiPS), MS (espectrometria de massas) ou ambos.',
+    example: 'Ribo-seq, MS, Ribo-seq + MS',
   },
   original_evidence: {
     title: 'Evidência Original',
@@ -339,6 +339,86 @@ export const COLUMN_DEFINITIONS: Record<string, ColumnDefinition> = {
     description: 'Taxa de queda ou término da tradução estimada pelo RiboCrypt.',
   },
 
+  // Colunas do modelo de curadoria (planilhas Manual e IA)
+  species: {
+    title: 'Espécie',
+    category: 'Origem dos Dados',
+    description: 'Espécie vegetal estudada no artigo, com a grafia padronizada. O valor digitado, quando diferente, fica em species_planilha.',
+    example: 'Medicago truncatula',
+  },
+  species_planilha: {
+    title: 'Espécie (como digitada)',
+    category: 'Auditoria da Planilha',
+    description: 'Valor original da coluna species na planilha, mantido quando difere da grafia padronizada (ex.: cultivar ou erro de digitação).',
+  },
+  doi_planilha: {
+    title: 'DOI (como digitado)',
+    category: 'Auditoria da Planilha',
+    description: 'Valor original da coluna DOI na planilha, mantido quando difere do DOI do artigo. Ajuda a encontrar DOIs alterados ao arrastar células no Excel.',
+  },
+  responsvel: {
+    title: 'Responsável',
+    category: 'Auditoria da Planilha',
+    description: 'Quem preencheu a linha (curador ou IA). Não entra na comparação campo a campo.',
+  },
+  coord_system: {
+    title: 'Sistema de Coordenadas',
+    category: 'Coordenadas',
+    description: 'Indica se Start_orf/End_orf são posições no genoma ou no transcrito e se a contagem começa em 0 ou 1.',
+    example: 'genomic (1-based), transcript (1-based)',
+  },
+  start_orf: {
+    title: 'Início do ORF',
+    category: 'Coordenadas',
+    description: 'Posição inicial do ORF, no genoma ou no transcrito conforme coord_system. Atenção: a curadoria manual usa contagem a partir de 0 em alguns artigos, então pode diferir da IA em 1 posição.',
+    example: '6864937',
+  },
+  end_orf: {
+    title: 'Fim do ORF',
+    category: 'Coordenadas',
+    description: 'Posição final do ORF (inclui o códon de parada), no genoma ou no transcrito conforme coord_system.',
+    example: '6864993',
+  },
+  start_gene: {
+    title: 'Início do Gene',
+    category: 'Coordenadas',
+    description: 'Posição inicial do gene ou transcrito hospedeiro, quando informada no artigo.',
+  },
+  end_gene: {
+    title: 'Fim do Gene',
+    category: 'Coordenadas',
+    description: 'Posição final do gene ou transcrito hospedeiro, quando informada no artigo.',
+  },
+  gene_lenght: {
+    title: 'Tamanho do Gene',
+    category: 'Anotação Gênica',
+    description: 'Comprimento do gene ou transcrito hospedeiro em nucleotídeos.',
+  },
+  orf_lenght: {
+    title: 'Tamanho do ORF (nt)',
+    category: 'Proteômica & Tradução',
+    description: 'Comprimento da região codificadora do sORF em nucleotídeos.',
+    example: '57, 168',
+  },
+  aa_lenght: {
+    title: 'Tamanho do Peptídeo (aa)',
+    category: 'Proteômica & Tradução',
+    description: 'Número de aminoácidos do peptídeo codificado pelo sORF.',
+    example: '18, 55',
+  },
+  evidence_per_orf: {
+    title: 'Evidência deste ORF',
+    category: 'Validação Biológica',
+    description: 'Evidência de tradução específica deste ORF como descrita no artigo (método, métricas de Ribo-seq, software de MS).',
+    example: 'Ribo-seq;MS, MS (Proteome Discoverer), RiboTaper',
+  },
+  condition: {
+    title: 'Condição Experimental',
+    category: 'Expressão Biológica',
+    description: 'Condição de cultivo ou tratamento em que o sORF foi detectado (ex.: estresse salino, idade da planta).',
+    example: 'Salt stress, 7 d (plântulas)',
+  },
+
   // Colunas Especiais de Controle da Interface
   status: {
     title: 'Status Comparativo',
@@ -354,7 +434,7 @@ export const COLUMN_DEFINITIONS: Record<string, ColumnDefinition> = {
   acoes: {
     title: 'Ações do Registro',
     category: 'Navegação',
-    description: 'Abre a ficha de detalhes com todos os 55+ campos de metadados deste sORF para inspeção completa.',
+    description: 'Abre a ficha de detalhes com todos os campos de metadados deste sORF.',
   },
   acao: {
     title: 'Ação do Registro',

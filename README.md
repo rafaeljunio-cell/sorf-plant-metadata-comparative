@@ -11,7 +11,7 @@ A identificação precisa de pequenos quadros de leitura aberta (*small Open Rea
 Este projeto fornece uma plataforma web 100% estática, de alta performance e visualização científica (otimizada para projetores e telas Full HD 1080p), que permite:
 
 1. **Ingestão Estática Client-Side:** Leitura rápida de arquivos CSV com mais de 55 atributos biológicos via PapaParse, sem necessidade de servidores de backend ou bancos de dados.
-2. **Pareamento Determinístico por Chave Genômica:** Alinhamento rigoroso entre a anotação manual e a extração por IA baseado na tupla `artigo + Chr + Start + End + Strand`.
+2. **Pareamento pelo ID do artigo:** Alinhamento entre a anotação manual e a extração por IA pela chave `artigo + original_orf_id`.
 3. **Tabela Interativa:** Paginação (50 linhas/página), busca livre, filtros por publicação, tipo de sORF e evidência, com seletor dinâmico para todas as 55 colunas da `tabela_completa`.
 4. **Modo Comparar com Rolagem Sincronizada:** Tela dividida (Manual à esquerda em azul, IA à direita em laranja) com destaque visual em vermelho claro nas células divergentes e filtro exclusivo de divergências.
 5. **Dossiê Molecular do sORF:** Modal aprofundado com seções de identificação, coordenadas, sequências completas (nt e aa monoespaçadas com cópia em um clique), anotação gênica, evidências Ribo-seq/espectrometria de massas e links para DOIs.
@@ -56,20 +56,28 @@ sorf-plant-metadata-comparative/
 
 ---
 
-## 📋 Especificação dos Dados (`tabela_completa`)
+## 📋 Especificação dos Dados
 
-Cada registro tabular contempla as seguintes variáveis padronizadas:
+As planilhas `planilhas/manual.xlsx` e `planilhas/ia.xlsx` seguem o mesmo modelo de curadoria (32 colunas):
 
 | Categoria | Colunas |
 | :--- | :--- |
-| **Chaves de Pareamento** | `chave`, `artigo` |
-| **Identificação** | `original_orf_id`, `original_orf_name`, `orf_name`, `orf_id`, `associated_peptide_id`, `original_sequence` |
-| **Classificação** | `orf_type`, `orf_subtype`, `original_orf_type`, `age`, `conservation`, `Kozak`, `signal_peptide`, `start_codon` |
-| **Coordenadas** | `Chr`, `Start`, `End`, `Strand`, `original_genome_version`, `anotation_score` |
-| **Sequências** | `aa_orf_length`, `nt_transcript_length`, `aa_orf_sequence`, `nt_orf_sequence` |
-| **Anotação Gênica** | `gene_id`, `gene_name`, `gene_biotype`, `transcript_id`, `transcript_name`, `transcript_biotype`, `all_genes`, `all_transcripts`, `all_gene_names`, `rnacentral_id` |
-| **Evidências Experimentais** | `evidence`, `original_evidence`, `tissue_or_cell`, `pif_hbp`, `cif_hbp`, `dropoff_hbp`, `pif_ribocrypt`, `cif_ribocrypt`, `dropoff_ribocrypt`, `functional_information` |
-| **Literatura / Artigo** | `paper_title`, `paper_citation`, `DOI`, `paper_link`, `source`, `data_source`, `expression_group`, `simultaneous_expression` |
+| **Origem** | `Responsável`, `species`, `DOI`, `data_source`, `original_genome_version` |
+| **Identificação** | `original_orf_id`, `original_orf_name`, `original_orf_type` |
+| **Coordenadas** | `coord_system`, `Chr`, `Strand`, `Start_orf`, `End_orf`, `Start_gene`, `End_gene` |
+| **Gene e transcrito** | `transcript_id`, `gene_id`, `gene_name`, `gene_lenght` |
+| **Sequências** | `nt_orf_sequence`, `aa_orf_sequence`, `orf_lenght`, `aa_lenght`, `start_codon` |
+| **Evidência e contexto** | `original_evidence`, `evidence_per_orf`, `tissue_or_cell`, `condition`, `associated_peptide_id` |
+| **Anotação funcional** | `signal_peptide`, `conservation`, `functional_information` |
+
+O importador não altera as planilhas e não acrescenta informação. No CSV gerado para o site ele apenas:
+
+- identifica o `artigo` pela espécie, usando `planilhas/artigos.csv`;
+- padroniza `species` e `DOI` (os valores digitados ficam em `species_planilha` e `DOI_planilha` quando diferem);
+- cria `orf_type` e `evidence`, versões padronizadas de `original_orf_type` e `evidence_per_orf`, usadas nos filtros;
+- gera a `chave` de pareamento: `artigo|original_orf_id`.
+
+Os CSVs de `public/data/` (exceto `metricas.csv`) são gerados no build e não ficam no repositório.
 
 ---
 
@@ -85,7 +93,10 @@ cd sorf-plant-metadata-comparative
 # 2. Instalar dependências
 npm install
 
-# 3. Iniciar o servidor de desenvolvimento
+# 3. Gerar os CSVs a partir das planilhas (requer: pip install pandas openpyxl)
+npm run importar
+
+# 4. Iniciar o servidor de desenvolvimento
 npm run dev
 ```
 

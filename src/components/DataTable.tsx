@@ -44,7 +44,7 @@ export const DataTable: React.FC<DataTableProps> = ({
   const [selectedEvidence, setSelectedEvidence] = useState<string>('ALL');
 
   // Ordenação
-  const [sortColumn, setSortColumn] = useState<string>('Start');
+  const [sortColumn, setSortColumn] = useState<string>('');
   const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');
 
   // Paginação
@@ -58,7 +58,7 @@ export const DataTable: React.FC<DataTableProps> = ({
   const availableArticles = useMemo(() => {
     const set = new Set<string>();
     data.forEach((r) => {
-      if (r.artigo) set.add(r.artigo);
+      if (r.artigo && r.artigo !== 'NA') set.add(r.artigo);
     });
     return Array.from(set).sort();
   }, [data]);
@@ -67,7 +67,7 @@ export const DataTable: React.FC<DataTableProps> = ({
   const availableTypes = useMemo(() => {
     const set = new Set<string>();
     data.forEach((r) => {
-      if (r.orf_type) set.add(r.orf_type);
+      if (r.orf_type && r.orf_type !== 'NA') set.add(r.orf_type);
     });
     return Array.from(set).sort();
   }, [data]);
@@ -76,7 +76,7 @@ export const DataTable: React.FC<DataTableProps> = ({
   const availableEvidences = useMemo(() => {
     const set = new Set<string>();
     data.forEach((r) => {
-      if (r.evidence) set.add(r.evidence);
+      if (r.evidence && r.evidence !== 'NA') set.add(r.evidence);
     });
     return Array.from(set).sort();
   }, [data]);
@@ -122,6 +122,7 @@ export const DataTable: React.FC<DataTableProps> = ({
 
   // Ordenação
   const sortedData = useMemo(() => {
+    if (!sortColumn) return filteredData; // mantém a ordem da planilha até o usuário ordenar
     return [...filteredData].sort((a, b) => {
       const valA = a[sortColumn] ?? '';
       const valB = b[sortColumn] ?? '';

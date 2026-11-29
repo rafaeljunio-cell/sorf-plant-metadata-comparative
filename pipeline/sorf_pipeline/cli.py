@@ -149,8 +149,9 @@ def cmd_run(args):
         return
     cache = Path(args.cache or out / ".cache")
     llm = make_llm(args.provider, args.model, cache)
-    llm2 = make_llm(args.crosscheck_provider or args.provider, args.crosscheck_model, cache) \
-        if args.crosscheck_model else None
+    llm2 = make_llm(args.crosscheck_provider or llm.provider, args.crosscheck_model, cache) \
+        if (args.crosscheck_model or args.crosscheck_provider) else None
+    print(f"IA: {llm.provider} / {llm.model}" + (f" | conferência: {llm2.provider} / {llm2.model}" if llm2 else ""))
     vocab = Vocab.load()
 
     unmapped: set[str] = set()
@@ -173,7 +174,7 @@ def cmd_run(args):
     review[review["status"] == "erro"].to_csv(out / "revisao.csv", index=False, encoding="utf-8")
     pd.DataFrame(sorted(x.split("\t", 1) for x in unmapped), columns=["campo", "termo_original"]) \
         .to_csv(out / "termos_nao_mapeados.csv", index=False, encoding="utf-8")
-    write_report(results, out, llm.usage, args.model)
+    write_report(results, out, llm.usage, f"{llm.provider} / {llm.model}")
 
     if args.publish and len(df):
         merged = export.publish(df, REPO / "public" / "data" / "ia.csv")
@@ -225,8 +226,10 @@ def main(argv=None):
     r.add_argument("--articles", default=str(REPO / "articles"))
     r.add_argument("--out", default=str(REPO / "output"))
     r.add_argument("--only", help="lista de pastas separadas por vírgula (ex.: P5,P6)")
-    r.add_argument("--provider", default=os.environ.get("LLM_PROVIDER", "anthropic"))
-    r.add_argument("--model", default=os.environ.get("LLM_MODEL", "claude-sonnet-5-5"))
+    r.add_argument("--provider", default=os.environ.get("LLM_PROVIDER") or "auto",
+                   help="auto (usa a chave cadastrada), anthropic, gemini ou openai")
+    r.add_argument("--model", default=os.environ.get("LLM_MODEL") or None,
+                   help="vazio = modelo padrão do provedor")
     r.add_argument("--crosscheck-model", default=os.environ.get("LLM_CROSSCHECK_MODEL") or None,
                    help="segundo modelo para conferir o primeiro")
     r.add_argument("--crosscheck-provider", default=os.environ.get("LLM_CROSSCHECK_PROVIDER") or None)

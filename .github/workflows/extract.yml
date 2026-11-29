@@ -35,10 +35,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 300
     env:
+      # Cadastre UMA ou as DUAS chaves. Com LLM_PROVIDER vazio (auto), o pipeline usa
+      # a Anthropic se a chave dela existir; se não, usa o Gemini.
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
       LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
-      LLM_PROVIDER: ${{ vars.LLM_PROVIDER || 'anthropic' }}
-      LLM_MODEL: ${{ vars.LLM_MODEL || 'claude-sonnet-5-5' }}
+      LLM_PROVIDER: ${{ vars.LLM_PROVIDER }}
+      LLM_MODEL: ${{ vars.LLM_MODEL }}
+      LLM_CROSSCHECK_PROVIDER: ${{ vars.LLM_CROSSCHECK_PROVIDER }}
       LLM_CROSSCHECK_MODEL: ${{ vars.LLM_CROSSCHECK_MODEL }}
       CONTACT_EMAIL: ${{ vars.CONTACT_EMAIL }}
     steps:

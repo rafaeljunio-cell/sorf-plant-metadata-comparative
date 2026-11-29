@@ -63,13 +63,20 @@ o pipeline em escala.
 ## Configuração no GitHub (uma vez só)
 
 1. **Settings → Secrets and variables → Actions → Secrets**
-   * `ANTHROPIC_API_KEY`: chave da API da Anthropic (console.anthropic.com).
-   * Opcional `LLM_API_KEY`: chave do OpenRouter, se preferirem outro provedor.
+   * `ANTHROPIC_API_KEY`: chave da API da Anthropic (console.anthropic.com), paga por uso.
+   * `GEMINI_API_KEY`: chave do Google Gemini (aistudio.google.com/apikey), que tem nível gratuito.
+     Bom para testes; no nível gratuito o Google pode usar o conteúdo enviado e há limite
+     de pedidos por minuto e por dia (o pipeline espera e tenta de novo quando bate no limite).
+   * Pode cadastrar as duas. Sem nada configurado, o pipeline usa a Anthropic quando a chave
+     dela existe e o Gemini quando só a dele existe. Para trocar, apague um dos segredos
+     ou defina a variável `LLM_PROVIDER`.
+   * Opcional `LLM_API_KEY`: chave do OpenRouter ou outra API compatível com OpenAI.
    * Opcional `ARTICLES_REPO_TOKEN`: token com leitura do repositório privado de artigos.
 2. **Settings → Secrets and variables → Actions → Variables** (todas opcionais)
-   * `LLM_MODEL` (padrão `claude-sonnet-5-5`).
-   * `LLM_PROVIDER`: `anthropic` (padrão) ou `openai` (OpenRouter e compatíveis).
-   * `LLM_CROSSCHECK_MODEL`: segundo modelo para conferir o primeiro (ex.: `claude-opus-5-5`).
+   * `LLM_PROVIDER`: `auto` (padrão), `anthropic`, `gemini` ou `openai`.
+   * `LLM_MODEL`: vazio usa o padrão do provedor (`claude-sonnet-5-5` ou `gemini-3.8-flash`).
+   * `LLM_CROSSCHECK_PROVIDER` / `LLM_CROSSCHECK_MODEL`: segundo modelo para conferir o primeiro.
+     Com as duas chaves cadastradas, `LLM_CROSSCHECK_PROVIDER=gemini` faz o Gemini conferir a Anthropic.
    * `CONTACT_EMAIL`: e-mail de contato enviado ao Crossref.
    * `ARTICLES_REPO`: `dono/repositorio` privado com os PDFs (veja `articles/README.md`).
 3. **Settings → Pages → Source: GitHub Actions** (já usado pelo site).

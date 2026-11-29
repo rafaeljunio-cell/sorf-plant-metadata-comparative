@@ -175,6 +175,44 @@ class OpenAICompatLLM(LLM):
         return json.loads(text)
 
 
+class GeminiLLM(LLM):
+    """API do Google Gemini (tem nível gratuito, com limite de pedidos por minuto/dia).
+    Pede resposta em JSON e valida com Pydantic; se vier fora do esquema, tenta de novo."""
+
+    provider = "gemini"
+
+    def __init__(self, *a, api_key: str | None = None, **kw):
+        super().__init__(*a, **kw)
+        self.api_key = api_key or os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
+        if not self.api_key:
+            raise RuntimeError("Defina GEMINI_API_KEY (no GitHub: Settings > Secrets > Actions).")
+
+    def _call(self, task, system, user, schema):
+        sys = (system + "\n\nResponda SOMENTE com um objeto JSON válido que siga este JSON Schema "
+               "(sem texto antes ou depois):\n" + json.dumps(schema, ensure_ascii=False))
+        payload = {
+            "systemInstruction": {"parts": [{"text": sys}]},
+            "contents": [{"role": "user", "parts": [{"text": user}]}],
+            "generationConfig": {"temperature": self.temperature, "maxOutputTokens": self.max_tokens,
+                                 "responseMimeType": "application/json"},
+        }
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{self.model}:generateContent"
+        headers = {"x-goog-api-key": self.api_key, "content-type": "application/json"}
+        data = _post_with_retry(url, headers, payload)
+        self.usage["calls"] += 1
+        u = data.get("usageMetadata", {}) or {}
+        self.usage["input_tokens"] += u.get("promptTokenCount", 0)
+        self.usage["output_tokens"] += u.get("candidatesTokenCount", 0)
+        try:
+            parts = data["candidates"][0]["content"]["parts"]
+        except (KeyError, IndexError):
+            raise RuntimeError(f"Gemini não devolveu resposta: {str(data)[:500]}")
+        text = "".join(p.get("text", "") for p in parts if not p.get("thought")).strip()
+        if text.startswith("```"):
+            text = text.strip("`").split("\n", 1)[1]
+        return json.loads(text)
+
+
 class FakeLLM(LLM):
     """Para testes: `responses` mapeia o nome da tarefa (ou prefixo) -> dict ou função."""
 
@@ -193,7 +231,34 @@ class FakeLLM(LLM):
         raise KeyError(f"FakeLLM sem resposta para '{task}'")
 
 
-def make_llm(provider: str, model: str, cache_dir: Path | None, **kw) -> LLM:
+DEFAULT_MODELS = {
+    "anthropic": "claude-sonnet-5-5",
+    "gemini": "gemini-3.8-flash",
+    "openai": "openai/gpt-4.1-mini",
+}
+
+
+def pick_provider(provider: str | None = None) -> str:
+    """'auto' (padrão): usa a chave que estiver cadastrada.
+    Anthropic tem prioridade; sem ela, Gemini; sem as duas, API compatível com OpenAI."""
+    provider = (provider or "auto").lower()
+    if provider != "auto":
+        return provider
+    if os.environ.get("ANTHROPIC_API_KEY"):
+        return "anthropic"
+    if os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY"):
+        return "gemini"
+    if os.environ.get("LLM_API_KEY") or os.environ.get("OPENROUTER_API_KEY"):
+        return "openai"
+    raise RuntimeError("Nenhuma chave de IA encontrada. Cadastre ANTHROPIC_API_KEY ou GEMINI_API_KEY "
+                       "em Settings > Secrets and variables > Actions.")
+
+
+def make_llm(provider: str | None, model: str | None, cache_dir: Path | None, **kw) -> LLM:
+    provider = pick_provider(provider)
+    model = model or DEFAULT_MODELS.get(provider)
+    if provider == "gemini":
+        return GeminiLLM(model, cache_dir=cache_dir, **kw)
     if provider == "anthropic":
         return AnthropicLLM(model, cache_dir=cache_dir, **kw)
     if provider in ("openai", "openrouter", "ollama"):

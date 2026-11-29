@@ -214,3 +214,42 @@ def test_anthropic_payload_and_parse(monkeypatch, tmp_path):
     assert sent["payload"]["tool_choice"] == {"type": "tool", "name": "salvar_resultado"}
     assert "$ref" not in str(sent["payload"]["tools"][0]["input_schema"])
     assert m.usage["input_tokens"] == 10
+
+
+def test_auto_provider_prefers_anthropic_then_gemini(monkeypatch):
+    from sorf_pipeline.llm import pick_provider, make_llm
+    for k in ("ANTHROPIC_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY", "LLM_API_KEY", "OPENROUTER_API_KEY"):
+        monkeypatch.delenv(k, raising=False)
+    with pytest.raises(RuntimeError):
+        pick_provider("auto")
+    monkeypatch.setenv("GEMINI_API_KEY", "g")
+    assert pick_provider("auto") == "gemini"
+    assert make_llm("auto", None, None).model == "gemini-3.8-flash"
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "a")
+    assert pick_provider(None) == "anthropic"
+    assert pick_provider("gemini") == "gemini"
+
+
+def test_gemini_payload_and_parse(monkeypatch, tmp_path):
+    from sorf_pipeline import llm as L
+    sent = {}
+
+    class Resp:
+        status_code = 200
+        headers = {}
+        def json(self):
+            return {"candidates": [{"content": {"parts": [{"text": '```json\n{"contains_orfs": true, "header_row": 2}\n```'}]}}],
+                    "usageMetadata": {"promptTokenCount": 7, "candidatesTokenCount": 3}}
+
+    def fake_post(url, headers, json, timeout):
+        sent.update(url=url, headers=headers, payload=json)
+        return Resp()
+
+    monkeypatch.setattr(L.requests, "post", fake_post)
+    m = L.GeminiLLM("gemini-2.5-flash", api_key="k", cache_dir=tmp_path)
+    out = m.structured("table:x", "sys", "user", TableMapping)
+    assert out.contains_orfs and out.header_row == 2
+    assert sent["url"].endswith("models/gemini-2.5-flash:generateContent")
+    assert sent["headers"]["x-goog-api-key"] == "k"
+    assert sent["payload"]["generationConfig"]["responseMimeType"] == "application/json"
+    assert m.usage["input_tokens"] == 7

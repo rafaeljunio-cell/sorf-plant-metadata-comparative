@@ -99,17 +99,20 @@ Os arquivos otimizados serão gerados na pasta `dist/`.
 
 ---
 
-## 🐍 Pipeline de Dados em Python (`scripts/generate_keys.py`)
+## 🐍 Importação das planilhas (xlsx)
 
-Caso possua novos dados brutos em planilhas Excel (`.xlsx`) ou arquivos CSV, utilize o script utilitário para gerar a coluna `chave` canônica e padronizar a exportação:
+1. Coloque os arquivos na pasta `planilhas/` com estes nomes: `manual.xlsx` e `ia.xlsx` (ou `manual.csv` e `ia.csv`, com vírgula ou ponto e vírgula) (e, se quiser, `metricas.xlsx`).
+2. Faça commit e push na `main`. O GitHub Actions roda `scripts/generate_keys.py`, gera `public/data/*.csv` e publica o site.
+
+Para testar localmente antes do push:
 
 ```bash
-# Instalar pandas e openpyxl se necessário
 pip install pandas openpyxl
-
-# Executar a padronização
-python scripts/generate_keys.py --input-manual dados_brutos_manual.xlsx --input-ia dados_brutos_ia.xlsx --output-dir public/data/
+npm run importar   # converte planilhas/*.xlsx em public/data/*.csv e mostra quantas chaves pareiam
+npm run dev
 ```
+
+O script recalcula a `chave` dos dois braços com a mesma regra (Chr sem prefixo `chr`, strand como `+`/`-`) e estende chaves repetidas com o `original_orf_id`, para que nenhum sORF seja perdido no pareamento.
 
 ---
 

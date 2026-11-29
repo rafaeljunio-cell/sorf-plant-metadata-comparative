@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { SorfRecord, ComparisonStatus, ArticleInfo } from '../types/sorf';
-import { areValuesEqual } from '../utils/comparator';
+import { areValuesEqual, isEmptyValue } from '../utils/comparator';
 import { X, Copy, Check, ExternalLink, Dna, MapPin, FileText, Activity, Layers, BookOpen } from 'lucide-react';
 
 interface DetailModalProps {
@@ -35,7 +35,9 @@ export const DetailModal: React.FC<DetailModalProps> = ({
   const renderField = (label: string, fieldKey: string, isMono = false) => {
     const valManual = record ? record[fieldKey] : undefined;
     const valIa = iaRecord ? iaRecord[fieldKey] : undefined;
-    const isDivergent = isComparisonMode && record && iaRecord && !areValuesEqual(valManual, valIa);
+    const differs = isComparisonMode && record && iaRecord && !areValuesEqual(valManual, valIa);
+    const isGap = differs && (isEmptyValue(valManual) || isEmptyValue(valIa));
+    const isDivergent = differs && !isGap;
 
     const formatVal = (v: any) => {
       if (v === undefined || v === null || v === '' || String(v).toUpperCase() === 'NA') {
@@ -53,6 +55,9 @@ export const DetailModal: React.FC<DetailModalProps> = ({
             <span className="text-[11px] font-semibold text-slate-600 uppercase tracking-wider">{label}</span>
             {isDivergent && (
               <span className="text-[10px] font-bold text-red-600 px-1.5 py-0.2 rounded bg-red-100">Divergente</span>
+            )}
+            {isGap && (
+              <span className="text-[10px] font-bold text-slate-600 px-1.5 py-0.2 rounded bg-slate-200">Preenchido só de um lado</span>
             )}
           </div>
           <div className="grid grid-cols-2 gap-3 text-xs">

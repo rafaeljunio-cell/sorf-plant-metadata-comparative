@@ -24,6 +24,21 @@ export function isEmptyValue(val: any): boolean {
   return normalizeValue(val) === '';
 }
 
+// Dados do próprio ORF usados para marcar divergência no modo Comparar.
+// Campos descritivos do estudo (condition, data_source, original_evidence, versão do genoma...)
+// são texto livre e quase sempre redigidos de outro jeito; eles continuam na ficha e no gráfico
+// de concordância, mas não marcam o par como divergente.
+export const CORE_COMPARE_COLUMNS = [
+  'orf_type', 'Chr', 'Strand', 'Start_orf', 'End_orf', 'transcript_id', 'gene_id', 'gene_name',
+  'aa_lenght', 'orf_lenght', 'start_codon', 'aa_orf_sequence', 'nt_orf_sequence', 'evidence', 'tissue_or_cell',
+];
+
+// Conflito = os dois lados preencheram e os valores diferem.
+// Campo vazio de um lado é lacuna de preenchimento, não divergência.
+export function isConflict(a: any, b: any): boolean {
+  return !isEmptyValue(a) && !isEmptyValue(b) && !areValuesEqual(a, b);
+}
+
 export function areValuesEqual(val1: any, val2: any): boolean {
   return normalizeValue(val1) === normalizeValue(val2);
 }
@@ -69,7 +84,7 @@ export function alignComparisonRecords(
   const allKeys = Array.from(new Set([...manualMap.keys(), ...iaMap.keys()]));
   
   // Colunas que serão inspecionadas quanto a divergências
-  const compareCols = allColumns.filter(isComparableColumn);
+  const compareCols = CORE_COMPARE_COLUMNS.filter((c) => allColumns.includes(c));
 
   const rows: AlignedComparisonRow[] = allKeys.map((key) => {
     const manual = manualMap.get(key);
@@ -79,7 +94,7 @@ export function alignComparisonRecords(
     if (manual && ia) {
       const divergentFields: string[] = [];
       for (const col of compareCols) {
-        if (!areValuesEqual(manual[col], ia[col])) {
+        if (isConflict(manual[col], ia[col])) {
           divergentFields.push(col);
         }
       }
@@ -99,7 +114,7 @@ export function alignComparisonRecords(
         status: 'manual_only',
         manualRecord: manual,
         divergentFields: [],
-        hasDivergence: true,
+        hasDivergence: false,
       };
     } else {
       return {
@@ -108,7 +123,7 @@ export function alignComparisonRecords(
         status: 'ia_only',
         iaRecord: ia,
         divergentFields: [],
-        hasDivergence: true,
+        hasDivergence: false,
       };
     }
   });

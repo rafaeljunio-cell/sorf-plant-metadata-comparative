@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from 'react';
-import { SorfRecord, SourceType, AlignedComparisonRow, FieldAgreement, ArticleAgreement, MetricRecord } from './types/sorf';
-import { fetchAndParseSorfCsv, fetchAndParseMetrics } from './utils/csvParser';
+import { SorfRecord, SourceType, AlignedComparisonRow, FieldAgreement, ArticleAgreement, MetricRecord, ArticleInfo } from './types/sorf';
+import { fetchAndParseSorfCsv, fetchAndParseMetrics, fetchArticles } from './utils/csvParser';
 import { alignComparisonRecords, calculateFieldAgreements, calculateArticleAgreements } from './utils/comparator';
 import { Header } from './components/Header';
 import { DataTable } from './components/DataTable';
@@ -26,6 +26,7 @@ export default function App() {
   const [manualData, setManualData] = useState<SorfRecord[]>([]);
   const [iaData, setIaData] = useState<SorfRecord[]>([]);
   const [metrics, setMetrics] = useState<MetricRecord[]>([]);
+  const [articles, setArticles] = useState<ArticleInfo[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -35,19 +36,22 @@ export default function App() {
   const [isDetailOpen, setIsDetailOpen] = useState(false);
   const [detailComparisonStatus, setDetailComparisonStatus] = useState<'both' | 'manual_only' | 'ia_only'>('both');
 
-  // Colunas padrão
+  // Colunas padrão: o que quem consulta precisa para localizar e avaliar um sORF
+  // (de onde veio, o que é, onde fica, qual peptídeo codifica e qual a evidência de tradução)
   const defaultColumns = useMemo(() => [
     'artigo',
     'original_orf_id',
     'orf_type',
+    'transcript_id',
+    'gene_id',
     'Chr',
-    'Start',
-    'End',
+    'Start_orf',
+    'End_orf',
     'Strand',
-    'aa_orf_length',
-    'aa_orf_sequence',
+    'aa_lenght',
+    'start_codon',
     'evidence',
-    'tissue_or_cell',
+    'aa_orf_sequence',
   ], []);
 
   // Lista dinâmica de todas as colunas
@@ -73,10 +77,11 @@ export default function App() {
       setErrorMsg(null);
       try {
         const baseUrl = (import.meta.env.BASE_URL || '/').replace(/\/$/, '');
-        const [manualRes, iaRes, metricsRes] = await Promise.all([
+        const [manualRes, iaRes, metricsRes, articlesRes] = await Promise.all([
           fetchAndParseSorfCsv(`${baseUrl}/data/manual.csv`),
           fetchAndParseSorfCsv(`${baseUrl}/data/ia.csv`),
           fetchAndParseMetrics(`${baseUrl}/data/metricas.csv`),
+          fetchArticles(`${baseUrl}/data/artigos.csv`),
         ]);
 
         if (manualRes.length === 0 && iaRes.length === 0) {
@@ -85,6 +90,7 @@ export default function App() {
           setManualData(manualRes);
           setIaData(iaRes);
           setMetrics(metricsRes);
+          setArticles(articlesRes);
         }
       } catch (err: any) {
         setErrorMsg(`Erro ao inicializar dados dos CSVs: ${err.message}`);
@@ -194,6 +200,7 @@ export default function App() {
                   <div className="h-full min-h-0 border-t-4 border-emerald-600 rounded-xl overflow-hidden shadow-xs flex flex-col">
                     <CompareView
                       alignedRows={alignedRows}
+                      articles={articles}
                       allColumns={allColumns}
                       defaultColumns={defaultColumns}
                       onSelectComparison={handleOpenDetailComparison}
@@ -220,7 +227,7 @@ export default function App() {
             {/* Aba 3: Página Sobre */}
             {activeTab === 'about' && (
               <div className="h-full min-h-0 overflow-y-auto pr-1">
-                <AboutPage />
+                <AboutPage articles={articles} manualData={manualData} iaData={iaData} />
               </div>
             )}
 
@@ -234,6 +241,7 @@ export default function App() {
         isOpen={isDetailOpen}
         onClose={() => setIsDetailOpen(false)}
         record={selectedRecord}
+        articles={articles}
         iaRecord={selectedIaRecord}
         isComparisonMode={source === 'comparar'}
         status={detailComparisonStatus}

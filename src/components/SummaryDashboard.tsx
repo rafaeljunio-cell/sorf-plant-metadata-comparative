@@ -68,6 +68,9 @@ export const SummaryDashboard: React.FC<SummaryDashboardProps> = ({
     ? (iaMetrics.reduce((acc, m) => acc + m.acerto_juiz, 0) / iaMetrics.length * 100).toFixed(1)
     : null;
 
+  const hasMetrics = metrics.length > 0;
+  const metricArticles = Array.from(new Set(metrics.map((m) => m.artigo)));
+
   // Formatação para gráfico de artigos
   const articleChartData = articleAgreements.map((a) => ({
     artigo: a.artigo,
@@ -84,7 +87,7 @@ export const SummaryDashboard: React.FC<SummaryDashboardProps> = ({
     <div className="space-y-6">
       
       {/* Cards de Métricas Principais (Prompt 6) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className={`grid grid-cols-1 sm:grid-cols-2 ${hasMetrics ? 'lg:grid-cols-4' : ''} gap-4`}>
         
         {/* Card 1: Total sORFs */}
         <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs flex items-center justify-between">
@@ -129,6 +132,7 @@ export const SummaryDashboard: React.FC<SummaryDashboardProps> = ({
         </div>
 
         {/* Card 3: Tempo Gasto (metricas.csv) */}
+        {hasMetrics && (<>
         <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs flex items-center justify-between">
           <div>
             <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider block mb-1">
@@ -169,6 +173,7 @@ export const SummaryDashboard: React.FC<SummaryDashboardProps> = ({
             <Award className="w-6 h-6" />
           </div>
         </div>
+        </>)}
 
       </div>
 
@@ -181,7 +186,7 @@ export const SummaryDashboard: React.FC<SummaryDashboardProps> = ({
               Porcentagem de Concordância por Campo (Campos com Menor Acordo)
             </h3>
             <p className="text-xs text-slate-500">
-              Ordenado dos campos mais divergentes para os mais concordantes entre Manual e IA (linhas presentes em ambos)
+              Ordenado dos campos mais divergentes para os mais concordantes, considerando os sORFs presentes nos dois braços e só os pares em que pelo menos um lado preencheu o campo
             </p>
           </div>
           <span className="text-xs font-semibold px-2.5 py-1 rounded bg-slate-100 text-slate-700">
@@ -205,7 +210,7 @@ export const SummaryDashboard: React.FC<SummaryDashboardProps> = ({
                 width={140}
               />
               <Tooltip
-                formatter={(val: any) => [`${val}%`, 'Concordância']}
+                formatter={(val: any, _n: any, item: any) => [`${val}% (${item?.payload?.concordantCount} de ${item?.payload?.totalCompared})`, 'Concordância']}
                 labelFormatter={(lbl) => `Campo: ${lbl}`}
                 contentStyle={{ borderRadius: '8px', fontSize: '12px' }}
               />
@@ -243,14 +248,14 @@ export const SummaryDashboard: React.FC<SummaryDashboardProps> = ({
       </div>
 
       {/* Gráfico 2 e 3: Concordância por Artigo & Métricas de Tempo */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div className={`grid grid-cols-1 ${hasMetrics ? 'lg:grid-cols-2' : ''} gap-6`}>
         
         {/* Distribuição por Artigo */}
         <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs">
           <div className="pb-3 border-b border-slate-100 mb-4">
             <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
               <Layers className="w-5 h-5 text-emerald-600" />
-              Distribuição de sORFs por Artigo (P1 a P4)
+              Distribuição de sORFs por Artigo
             </h3>
             <p className="text-xs text-slate-500">
               Contagem de registros compartilhados e exclusivos por publicação
@@ -274,6 +279,7 @@ export const SummaryDashboard: React.FC<SummaryDashboardProps> = ({
         </div>
 
         {/* Comparativo de Tempo Gasto (minutos) */}
+        {hasMetrics && (
         <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs">
           <div className="pb-3 border-b border-slate-100 mb-4">
             <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
@@ -288,7 +294,7 @@ export const SummaryDashboard: React.FC<SummaryDashboardProps> = ({
           <div className="h-72 w-full">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart
-                data={['P1', 'P2', 'P3', 'P4'].map((art) => {
+                data={metricArticles.map((art) => {
                   const m = manualMetrics.find((item) => item.artigo === art)?.tempo_min || 0;
                   const i = iaMetrics.find((item) => item.artigo === art)?.tempo_min || 0;
                   return { artigo: art, Manual: m, IA: i };
@@ -306,6 +312,7 @@ export const SummaryDashboard: React.FC<SummaryDashboardProps> = ({
             </ResponsiveContainer>
           </div>
         </div>
+        )}
 
       </div>
 

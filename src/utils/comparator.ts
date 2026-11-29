@@ -1,13 +1,27 @@
 import { SorfRecord, AlignedComparisonRow, FieldAgreement, ArticleAgreement } from '../types/sorf';
 
-// Normaliza strings para comparação justa conforme o guia (ignora maiúsculas/minúsculas, trim, NA vs vazio)
+// Colunas de controle que não entram na comparação campo a campo
+// (quem preencheu, valores brutos guardados só para auditoria e a própria chave).
+export const NON_COMPARED_COLUMNS = new Set(['chave', 'artigo', 'Responsável', 'species_planilha', 'DOI_planilha']);
+
+export function isComparableColumn(col: string): boolean {
+  return !NON_COMPARED_COLUMNS.has(col);
+}
+
+// Normaliza strings para comparação justa (ignora maiúsculas/minúsculas, espaços extras,
+// NA vs vazio e o "*" de códon de parada no fim das sequências de aminoácidos)
 export function normalizeValue(val: any): string {
   if (val === null || val === undefined) return '';
-  const s = String(val).trim();
+  let s = String(val).trim();
   if (s === '' || s.toUpperCase() === 'NA' || s.toUpperCase() === 'N/A' || s.toLowerCase() === 'null') {
     return '';
   }
+  s = s.replace(/\s+/g, ' ').replace(/\*+$/, '');
   return s.toLowerCase();
+}
+
+export function isEmptyValue(val: any): boolean {
+  return normalizeValue(val) === '';
 }
 
 export function areValuesEqual(val1: any, val2: any): boolean {
@@ -19,7 +33,7 @@ export function getRecordKey(rec: SorfRecord): string {
   if (rec.chave && String(rec.chave).trim() !== '') {
     return String(rec.chave).trim();
   }
-  const artigo = String(rec.artigo || 'P1').trim();
+  const artigo = String(rec.artigo || 'sem_artigo').trim();
   const chr = String(rec.Chr || '').trim();
   const start = String(rec.Start || '').trim();
   const end = String(rec.End || '').trim();
@@ -55,12 +69,12 @@ export function alignComparisonRecords(
   const allKeys = Array.from(new Set([...manualMap.keys(), ...iaMap.keys()]));
   
   // Colunas que serão inspecionadas quanto a divergências
-  const compareCols = allColumns.filter(c => c !== 'chave');
+  const compareCols = allColumns.filter(isComparableColumn);
 
   const rows: AlignedComparisonRow[] = allKeys.map((key) => {
     const manual = manualMap.get(key);
     const ia = iaMap.get(key);
-    const artigo = manual?.artigo || ia?.artigo || 'P1';
+    const artigo = manual?.artigo || ia?.artigo || 'sem_artigo';
 
     if (manual && ia) {
       const divergentFields: string[] = [];
@@ -110,26 +124,32 @@ export function calculateFieldAgreements(
   const commonRows = alignedRows.filter((r) => r.status === 'both');
   if (commonRows.length === 0) return [];
 
-  const compareCols = columns.filter((c) => c !== 'chave' && c !== 'artigo');
+  const compareCols = columns.filter(isComparableColumn);
 
-  const results: FieldAgreement[] = compareCols.map((col) => {
+  // Só conta os pares em que pelo menos um dos braços preencheu o campo;
+  // campos vazios nos dois lados não inflam a concordância.
+  const results: FieldAgreement[] = [];
+  compareCols.forEach((col) => {
     let concordantCount = 0;
+    let totalCompared = 0;
     commonRows.forEach((row) => {
-      if (areValuesEqual(row.manualRecord?.[col], row.iaRecord?.[col])) {
-        concordantCount++;
-      }
+      const a = row.manualRecord?.[col];
+      const b = row.iaRecord?.[col];
+      if (isEmptyValue(a) && isEmptyValue(b)) return;
+      totalCompared++;
+      if (areValuesEqual(a, b)) concordantCount++;
     });
-    const percentage = Number(((concordantCount / commonRows.length) * 100).toFixed(1));
-    return {
+    if (totalCompared === 0) return;
+    results.push({
       field: col,
       label: col.replace(/_/g, ' '),
-      totalCompared: commonRows.length,
+      totalCompared,
       concordantCount,
-      percentage,
-    };
+      percentage: Number(((concordantCount / totalCompared) * 100).toFixed(1)),
+    });
   });
 
-  // Ordena do menor acordo para o maior conforme especificação do Prompt 6
+  // Ordena do menor acordo para o maior
   return results.sort((a, b) => a.percentage - b.percentage);
 }
 
@@ -147,10 +167,13 @@ export function calculateArticleAgreements(alignedRows: AlignedComparisonRow[]):
 
     inBoth.forEach((row) => {
       if (row.manualRecord && row.iaRecord) {
-        const keys = Object.keys(row.manualRecord).filter((k) => k !== 'chave');
+        const keys = Object.keys(row.manualRecord).filter(isComparableColumn);
         keys.forEach((k) => {
+          const a = row.manualRecord?.[k];
+          const b = row.iaRecord?.[k];
+          if (isEmptyValue(a) && isEmptyValue(b)) return;
           totalFieldsCompared++;
-          if (areValuesEqual(row.manualRecord?.[k], row.iaRecord?.[k])) {
+          if (areValuesEqual(a, b)) {
             totalFieldsAgreed++;
           }
         });

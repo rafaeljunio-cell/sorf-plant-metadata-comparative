@@ -1,41 +1,16 @@
 import React from 'react';
+import { ArticleInfo, SorfRecord } from '../types/sorf';
 import { BookOpen, Layers, ExternalLink, Dna } from 'lucide-react';
 
-export const AboutPage: React.FC = () => {
-  const articles = [
-    {
-      id: 'P1',
-      title: 'Genome-Wide Identification and Characterization of Small Peptides in Maize',
-      citation: 'Liang et al., Front. Plant Sci. 12:695439 (2021)',
-      doi: '10.3389/fpls.2021.695439',
-      species: 'Zea mays (Milho)',
-      volume: '10.150 sORFs identificados',
-    },
-    {
-      id: 'P2',
-      title: 'The Tomato Translational Landscape Revealed by Transcriptome Assembly and Ribosome Profiling',
-      citation: 'Wu et al., Plant Physiol. 181(1):367-380 (2019)',
-      doi: '10.1104/pp.19.00541',
-      species: 'Solanum lycopersicum (Tomate)',
-      volume: '1.532 sORFs identificados',
-    },
-    {
-      id: 'P3',
-      title: 'The multiomics landscape of small peptides encoded by long non-coding RNA-derived sORFs in rice',
-      citation: 'Chen et al., bioRxiv (2025)',
-      doi: '10.1101/2025.04.01.646714',
-      species: 'Oryza sativa (Arroz)',
-      volume: '366 sORFs identificados',
-    },
-    {
-      id: 'P4',
-      title: 'Improved Super-Resolution Ribosome Profiling Reveals Prevalent Translation of Upstream ORFs and Small ORFs in Arabidopsis',
-      citation: 'Wu et al., Plant Cell (2024)',
-      doi: '10.1093/plcell/koad290',
-      species: 'Arabidopsis thaliana',
-      volume: '7.559 sORFs identificados',
-    },
-  ];
+interface AboutPageProps {
+  articles: ArticleInfo[];
+  manualData: SorfRecord[];
+  iaData: SorfRecord[];
+}
+
+export const AboutPage: React.FC<AboutPageProps> = ({ articles, manualData, iaData }) => {
+  const count = (data: SorfRecord[], art: string) => data.filter((r) => r.artigo === art).length;
+  const fmt = (n: number) => n.toLocaleString('pt-BR');
 
   return (
     <div className="max-w-5xl mx-auto space-y-8 pb-12">
@@ -78,13 +53,13 @@ export const AboutPage: React.FC = () => {
               <span>Fase 1: Extração e Curadoria Manual</span>
             </div>
             <p className="text-xs text-slate-600 leading-relaxed">
-              Curadores humanos especialistas leram na íntegra os 4 artigos científicos e seus respectivos materiais
-              suplementares (tabelas S1–S12), preenchendo rigorosamente as 55 variáveis da <code className="text-blue-900 font-mono bg-blue-100 px-1 py-0.5 rounded">tabela_completa</code>.
+              Curadores leram os artigos científicos e seus materiais suplementares e preencheram os 32 campos
+              do modelo de curadoria (identificação, coordenadas, sequências, evidência e contexto biológico de cada sORF).
             </p>
             <ul className="text-xs text-slate-600 space-y-1.5 list-disc list-inside">
-              <li>Validação de coordenadas genômicas (Chr, Start, End, Strand)</li>
-              <li>Aferição de evidências de tradução (Ribo-seq, espectrometria de massa)</li>
-              <li>Registro de tempos de preenchimento por artigo</li>
+              <li>Coordenadas do ORF (Chr, Start_orf, End_orf, Strand) e transcrito de origem</li>
+              <li>Sequências de nucleotídeos e aminoácidos</li>
+              <li>Evidências de tradução (Ribo-seq, espectrometria de massas)</li>
             </ul>
           </div>
 
@@ -96,12 +71,12 @@ export const AboutPage: React.FC = () => {
             </div>
             <p className="text-xs text-slate-600 leading-relaxed">
               Pipeline estruturado com prompts especializados alimentado pelos PDFs e tabelas suplementares
-              para extrair os mesmos 55 campos biológicos em formato tabular padronizado.
+              para extrair os mesmos 32 campos do modelo de curadoria em formato tabular.
             </p>
             <ul className="text-xs text-slate-600 space-y-1.5 list-disc list-inside">
               <li>Extração semântica e estruturação em JSON/CSV</li>
-              <li>Geração da chave composta de pareamento canônico</li>
-              <li>Auditoria por juiz cego para desempate e avaliação de alucinações</li>
+              <li>Mesmo modelo de colunas da curadoria manual</li>
+              <li>Comparação campo a campo com a curadoria manual neste portal</li>
             </ul>
           </div>
 
@@ -111,57 +86,58 @@ export const AboutPage: React.FC = () => {
         <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-700 space-y-2">
           <span className="font-bold text-slate-800 block">Estratégia de Pareamento (Coluna Chave):</span>
           <p>
-            Para possibilitar a comparação campo a campo sem falsos desencontros de linhas, foi definida uma chave determinística:
+            Cada sORF é pareado entre os dois braços pelo identificador que o próprio artigo atribui a ele:
           </p>
           <div className="p-2.5 bg-slate-900 text-emerald-400 font-mono text-xs rounded-lg">
-            chave = artigo + "_" + Chr + "_" + Start + "_" + End + "_" + Strand
+            chave = artigo + "|" + original_orf_id
           </div>
           <p className="text-slate-500 italic">
-            Quando não há coordenadas explícitas, a chave recorre a <code className="font-mono">artigo + "_" + original_orf_id</code>.
+            Sem <code className="font-mono">original_orf_id</code>, a chave usa transcrito + Start_orf + End_orf.
+            O artigo é reconhecido pela espécie da planilha. Os campos <code className="font-mono">orf_type</code> e{' '}
+            <code className="font-mono">evidence</code> são versões padronizadas de <code className="font-mono">original_orf_type</code>{' '}
+            e <code className="font-mono">evidence_per_orf</code>, para servirem de filtro; os valores originais continuam disponíveis.
+          </p>
+          <p className="text-slate-500 italic">
+            Atenção às coordenadas: na curadoria manual, Start_orf aparece em contagem a partir de 0, e na IA a partir de 1
+            (ver coord_system). Por isso muitos Start_orf diferem em exatamente 1 posição.
           </p>
         </div>
 
       </div>
 
-      {/* Os 4 Artigos Analisados (Prompt 7) */}
+      {/* Artigos presentes nos dados */}
       <div className="bg-white p-8 rounded-2xl border border-slate-200 shadow-xs space-y-4">
         <div className="pb-3 border-b border-slate-100">
           <h3 className="text-lg font-bold text-slate-900 flex items-center gap-2">
             <BookOpen className="w-5 h-5 text-emerald-600" />
-            Artigos Analisados no Estudo (P1 a P4)
+            Artigos Analisados
           </h3>
           <p className="text-xs text-slate-500">
-            Publicações de alto impacto selecionadas para o benchmark comparativo
+            Número de sORFs registrados em cada braço da curadoria
           </p>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {articles.map((art) => (
-            <div key={art.id} className="p-4 rounded-xl border border-slate-200 hover:border-emerald-300 transition-colors bg-slate-50/40 space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-slate-900 text-white">
-                  {art.id}
-                </span>
-                <span className="text-xs font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
-                  {art.species}
-                </span>
+            <div key={art.artigo} className="p-4 rounded-xl border border-slate-200 hover:border-emerald-300 transition-colors bg-slate-50/40 space-y-2">
+              <h4 className="text-sm font-bold italic text-slate-800">{art.especie || art.artigo}</h4>
+              <div className="flex items-center gap-4 text-xs">
+                <span className="text-blue-700 font-semibold">Manual: {fmt(count(manualData, art.artigo))}</span>
+                <span className="text-orange-700 font-semibold">IA: {fmt(count(iaData, art.artigo))}</span>
               </div>
-              <h4 className="text-xs font-bold text-slate-800 leading-snug">
-                {art.title}
-              </h4>
-              <p className="text-[11px] text-slate-500">{art.citation}</p>
-              <div className="flex items-center justify-between pt-2 border-t border-slate-200/60 text-xs">
-                <span className="text-slate-600">{art.volume}</span>
-                <a
-                  href={`https://doi.org/${art.doi}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-blue-600 hover:text-blue-800 flex items-center gap-1 font-semibold text-[11px]"
-                >
-                  <span>DOI</span>
-                  <ExternalLink className="w-3 h-3" />
-                </a>
-              </div>
+              {art.doi && (
+                <div className="pt-2 border-t border-slate-200/60">
+                  <a
+                    href={`https://doi.org/${art.doi}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-blue-600 hover:text-blue-800 inline-flex items-center gap-1 font-semibold text-[11px]"
+                  >
+                    <span>{art.doi}</span>
+                    <ExternalLink className="w-3 h-3" />
+                  </a>
+                </div>
+              )}
             </div>
           ))}
         </div>

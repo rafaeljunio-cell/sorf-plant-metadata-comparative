@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { SorfRecord, ComparisonStatus } from '../types/sorf';
+import { SorfRecord, ComparisonStatus, ArticleInfo } from '../types/sorf';
 import { areValuesEqual } from '../utils/comparator';
 import { X, Copy, Check, ExternalLink, Dna, MapPin, FileText, Activity, Layers, BookOpen } from 'lucide-react';
 
@@ -7,6 +7,7 @@ interface DetailModalProps {
   isOpen: boolean;
   onClose: () => void;
   record?: SorfRecord;
+  articles?: ArticleInfo[];
   iaRecord?: SorfRecord;
   isComparisonMode?: boolean;
   status?: ComparisonStatus;
@@ -16,6 +17,7 @@ export const DetailModal: React.FC<DetailModalProps> = ({
   isOpen,
   onClose,
   record,
+  articles = [],
   iaRecord,
   isComparisonMode = false,
   status = 'both',
@@ -87,7 +89,29 @@ export const DetailModal: React.FC<DetailModalProps> = ({
   };
 
   const primaryRecord = record || iaRecord!;
-  const title = primaryRecord.original_orf_id || primaryRecord.orf_name || primaryRecord.chave;
+  const title = primaryRecord.original_orf_id || primaryRecord.original_orf_name || primaryRecord.chave;
+  const article = articles.find((a) => a.artigo === primaryRecord.artigo);
+  const doi = article?.doi || (primaryRecord.DOI && primaryRecord.DOI !== 'NA' ? String(primaryRecord.DOI) : '');
+  const hasAny = (...keys: string[]) =>
+    keys.some((k) => [record?.[k], iaRecord?.[k]].some((v) => v !== undefined && v !== '' && String(v).toUpperCase() !== 'NA'));
+
+  const sequenceBlock = (label: string, key: string, copyLabel: string) => (
+    <div>
+      <div className="flex items-center justify-between mb-1">
+        <span className="text-xs font-semibold text-slate-600">{label}</span>
+        {primaryRecord[key] && primaryRecord[key] !== 'NA' && (
+          <button
+            onClick={() => handleCopy(String(primaryRecord[key]), key)}
+            className="inline-flex items-center gap-1 text-[11px] text-emerald-700 hover:text-emerald-900 bg-emerald-50 px-2 py-0.5 rounded font-medium"
+          >
+            {copiedKey === key ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+            {copiedKey === key ? 'Copiado!' : copyLabel}
+          </button>
+        )}
+      </div>
+      {renderField(key, key, true)}
+    </div>
+  );
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
@@ -134,160 +158,116 @@ export const DetailModal: React.FC<DetailModalProps> = ({
           <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs">
             <div className="flex items-center gap-2 mb-3 pb-2 border-b border-slate-100 text-slate-800 font-bold text-sm">
               <Layers className="w-4 h-4 text-emerald-600" />
-              <span>1. Identificação do sORF</span>
+              <span>1. Identificação e Classificação</span>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
-              {renderField('Original ORF ID', 'original_orf_id')}
-              {renderField('Original ORF Name', 'original_orf_name')}
-              {renderField('ORF Name Padronizado', 'orf_name')}
-              {renderField('Tipo (orf_type)', 'orf_type')}
-              {renderField('Subtipo (orf_subtype)', 'orf_subtype')}
-              {renderField('Idade Evolutiva (age)', 'age')}
-              {renderField('Conservação', 'conservation')}
-              {renderField('Kozak Context', 'Kozak')}
-              {renderField('Signal Peptide', 'signal_peptide')}
+              {renderField('ID no artigo (original_orf_id)', 'original_orf_id')}
+              {renderField('Nome no artigo (original_orf_name)', 'original_orf_name')}
+              {renderField('Espécie', 'species')}
+              {renderField('Tipo padronizado (orf_type)', 'orf_type')}
+              {renderField('Tipo no artigo (original_orf_type)', 'original_orf_type')}
+              {renderField('Códon de início', 'start_codon')}
             </div>
           </div>
 
-          {/* Seção 2: Coordenadas Genômicas */}
+          {/* Seção 2: Localização */}
           <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs">
             <div className="flex items-center gap-2 mb-3 pb-2 border-b border-slate-100 text-slate-800 font-bold text-sm">
               <MapPin className="w-4 h-4 text-emerald-600" />
-              <span>2. Coordenadas Genômicas</span>
+              <span>2. Gene, Transcrito e Coordenadas</span>
             </div>
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-3">
+              {renderField('Transcrito', 'transcript_id')}
+              {renderField('Gene ID', 'gene_id')}
+              {renderField('Nome do gene', 'gene_name')}
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3">
               {renderField('Cromossomo', 'Chr')}
-              {renderField('Posição Início', 'Start')}
-              {renderField('Posição Fim', 'End')}
-              {renderField('Fita (Strand)', 'Strand')}
-              {renderField('Versão Genoma', 'original_genome_version')}
-              {renderField('Anotation Score', 'anotation_score')}
+              {renderField('Fita', 'Strand')}
+              {renderField('Início do ORF', 'Start_orf')}
+              {renderField('Fim do ORF', 'End_orf')}
+              {renderField('Tamanho (nt)', 'orf_lenght')}
+              {hasAny('Start_gene', 'End_gene') && renderField('Início do gene', 'Start_gene')}
+              {hasAny('Start_gene', 'End_gene') && renderField('Fim do gene', 'End_gene')}
+              {hasAny('gene_lenght') && renderField('Tamanho do gene', 'gene_lenght')}
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3">
+              {renderField('Sistema de coordenadas', 'coord_system')}
+              {renderField('Versão do genoma / anotação', 'original_genome_version')}
             </div>
           </div>
 
-          {/* Seção 3: Sequências (Prompt 4: Monoespaçado com Cópia) */}
-          <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs">
-            <div className="flex items-center justify-between mb-3 pb-2 border-b border-slate-100">
-              <div className="flex items-center gap-2 text-slate-800 font-bold text-sm">
-                <Dna className="w-4 h-4 text-emerald-600" />
-                <span>3. Sequências (Nucleotídeos e Aminoácidos)</span>
-              </div>
-            </div>
-            <div className="space-y-3">
-              <div className="grid grid-cols-2 gap-3 mb-2">
-                {renderField('Tamanho aa (aa_orf_length)', 'aa_orf_length')}
-                {renderField('Tamanho nt (nt_transcript_length)', 'nt_transcript_length')}
-              </div>
-              <div className="space-y-3">
-                <div>
-                  <div className="flex items-center justify-between mb-1">
-                    <span className="text-xs font-semibold text-slate-600">Sequência de Aminoácidos (aa_orf_sequence):</span>
-                    {primaryRecord.aa_orf_sequence && (
-                      <button
-                        onClick={() => handleCopy(String(primaryRecord.aa_orf_sequence), 'aa')}
-                        className="inline-flex items-center gap-1 text-[11px] text-emerald-700 hover:text-emerald-900 bg-emerald-50 px-2 py-0.5 rounded font-medium"
-                      >
-                        {copiedKey === 'aa' ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
-                        {copiedKey === 'aa' ? 'Copiado!' : 'Copiar AA'}
-                      </button>
-                    )}
-                  </div>
-                  {renderField('aa_orf_sequence', 'aa_orf_sequence', true)}
-                </div>
-
-                <div>
-                  <div className="flex items-center justify-between mb-1">
-                    <span className="text-xs font-semibold text-slate-600">Sequência de Nucleotídeos (nt_orf_sequence):</span>
-                    {primaryRecord.nt_orf_sequence && (
-                      <button
-                        onClick={() => handleCopy(String(primaryRecord.nt_orf_sequence), 'nt')}
-                        className="inline-flex items-center gap-1 text-[11px] text-emerald-700 hover:text-emerald-900 bg-emerald-50 px-2 py-0.5 rounded font-medium"
-                      >
-                        {copiedKey === 'nt' ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
-                        {copiedKey === 'nt' ? 'Copiado!' : 'Copiar NT'}
-                      </button>
-                    )}
-                  </div>
-                  {renderField('nt_orf_sequence', 'nt_orf_sequence', true)}
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Seção 4: Gene e Transcrito */}
+          {/* Seção 3: Sequências */}
           <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs">
             <div className="flex items-center gap-2 mb-3 pb-2 border-b border-slate-100 text-slate-800 font-bold text-sm">
-              <FileText className="w-4 h-4 text-emerald-600" />
-              <span>4. Gene e Transcrito Associado</span>
+              <Dna className="w-4 h-4 text-emerald-600" />
+              <span>3. Peptídeo e Sequências</span>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
-              {renderField('Gene ID', 'gene_id')}
-              {renderField('Gene Name', 'gene_name')}
-              {renderField('Gene Biotype', 'gene_biotype')}
-              {renderField('Transcript ID', 'transcript_id')}
-              {renderField('Transcript Name', 'transcript_name')}
-              {renderField('Transcript Biotype', 'transcript_biotype')}
-              {renderField('All Transcripts', 'all_transcripts')}
-              {renderField('All Genes', 'all_genes')}
-              {renderField('RNAcentral ID', 'rnacentral_id')}
+            <div className="space-y-3">
+              <div className="grid grid-cols-2 gap-3">
+                {renderField('Tamanho do peptídeo (aa)', 'aa_lenght')}
+                {renderField('Peptídeos detectados (MS)', 'associated_peptide_id')}
+              </div>
+              {sequenceBlock('Sequência de aminoácidos', 'aa_orf_sequence', 'Copiar AA')}
+              {sequenceBlock('Sequência de nucleotídeos', 'nt_orf_sequence', 'Copiar NT')}
             </div>
           </div>
 
-          {/* Seção 5: Evidência Experimental e Métricas Ribo-Seq */}
+          {/* Seção 4: Evidência */}
           <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs">
             <div className="flex items-center gap-2 mb-3 pb-2 border-b border-slate-100 text-slate-800 font-bold text-sm">
               <Activity className="w-4 h-4 text-emerald-600" />
-              <span>5. Evidência Experimental e Métricas Ribo-Seq</span>
+              <span>4. Evidência de Tradução e Contexto Biológico</span>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
-              {renderField('Evidência Principal', 'evidence')}
-              {renderField('Evidência Original', 'original_evidence')}
-              {renderField('Tecido / Linhagem Celular', 'tissue_or_cell')}
-              {renderField('PIF (HBP)', 'pif_hbp')}
-              {renderField('CIF (HBP)', 'cif_hbp')}
-              {renderField('Dropoff (HBP)', 'dropoff_hbp')}
-              {renderField('PIF (RiboCrypt)', 'pif_ribocrypt')}
-              {renderField('CIF (RiboCrypt)', 'cif_ribocrypt')}
-              {renderField('Dropoff (RiboCrypt)', 'dropoff_ribocrypt')}
-              <div className="sm:col-span-2 md:col-span-3">
-                {renderField('Informação Funcional', 'functional_information')}
-              </div>
+              {renderField('Evidência (padronizada)', 'evidence')}
+              {renderField('Tecido / célula', 'tissue_or_cell')}
+              {renderField('Condição experimental', 'condition')}
+              <div className="sm:col-span-2 md:col-span-3">{renderField('Evidência deste ORF (evidence_per_orf)', 'evidence_per_orf')}</div>
+              <div className="sm:col-span-2 md:col-span-3">{renderField('Métodos do estudo (original_evidence)', 'original_evidence')}</div>
             </div>
           </div>
 
-          {/* Seção 6: Artigo e Referência com DOI Clicável */}
+          {/* Seção 5: Anotação funcional */}
+          <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs">
+            <div className="flex items-center gap-2 mb-3 pb-2 border-b border-slate-100 text-slate-800 font-bold text-sm">
+              <FileText className="w-4 h-4 text-emerald-600" />
+              <span>5. Anotação Funcional</span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {renderField('Peptídeo sinal / localização', 'signal_peptide')}
+              {renderField('Conservação', 'conservation')}
+              <div className="sm:col-span-2">{renderField('Informação funcional', 'functional_information')}</div>
+            </div>
+          </div>
+
+          {/* Seção 6: Origem */}
           <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs">
             <div className="flex items-center gap-2 mb-3 pb-2 border-b border-slate-100 text-slate-800 font-bold text-sm">
               <BookOpen className="w-4 h-4 text-emerald-600" />
-              <span>6. Artigo de Origem e Publicação</span>
+              <span>6. Artigo de Origem e Dados Brutos</span>
             </div>
-            <div className="space-y-3">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {renderField('Título do Artigo', 'paper_title')}
-                {renderField('Citação', 'paper_citation')}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              {renderField('Dados brutos (data_source)', 'data_source')}
+              {hasAny('Responsável') && renderField('Curado por', 'Responsável')}
+              <div className="bg-slate-50 p-2.5 rounded-lg border border-slate-200 flex flex-col justify-center">
+                <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider block mb-1">DOI</span>
+                {doi ? (
+                  <a
+                    href={`https://doi.org/${doi}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 text-xs text-blue-600 hover:text-blue-800 font-semibold underline truncate"
+                  >
+                    <span>{doi}</span>
+                    <ExternalLink className="w-3.5 h-3.5" />
+                  </a>
+                ) : (
+                  <span className="text-slate-400 italic text-xs">Sem DOI</span>
+                )}
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                {renderField('DOI', 'DOI')}
-                {renderField('Fonte de Dados', 'source')}
-                <div className="bg-slate-50 p-2.5 rounded-lg border border-slate-200 flex flex-col justify-center">
-                  <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider block mb-1">
-                    Link Direto
-                  </span>
-                  {primaryRecord.paper_link ? (
-                    <a
-                      href={String(primaryRecord.paper_link)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 text-xs text-blue-600 hover:text-blue-800 font-semibold underline truncate"
-                    >
-                      <span>Abrir Artigo / DOI</span>
-                      <ExternalLink className="w-3.5 h-3.5" />
-                    </a>
-                  ) : (
-                    <span className="text-slate-400 italic text-xs">Sem link</span>
-                  )}
-                </div>
-              </div>
+              {hasAny('DOI_planilha') && renderField('DOI digitado na planilha', 'DOI_planilha')}
+              {hasAny('species_planilha') && renderField('Espécie digitada na planilha', 'species_planilha')}
             </div>
           </div>
 

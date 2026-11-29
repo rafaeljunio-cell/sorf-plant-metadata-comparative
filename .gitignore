@@ -10,3 +10,9 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# pipeline de extração
+__pycache__/
+*.pyc
+.pytest_cache/
+output/.cache/

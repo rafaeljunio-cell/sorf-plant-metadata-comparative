@@ -113,6 +113,17 @@ python scripts/generate_keys.py --input-manual dados_brutos_manual.xlsx --input-
 
 ---
 
+## 🤖 Extração automática dos artigos (`pipeline/`)
+
+O braço "IA" agora é gerado por um pipeline reprodutível que roda no GitHub Actions:
+coloque o PDF e o material suplementar em `articles/<código>/`, dê push, e o workflow
+**Extrair dados dos artigos** extrai as sORFs, padroniza para as 57 colunas, valida
+(tradução nt→aa, tamanhos, coordenadas, DOI, trechos citados, segundo modelo) e
+atualiza `public/data/ia.csv` e o site. Detalhes em [`pipeline/README.md`](pipeline/README.md)
+e [`articles/README.md`](articles/README.md).
+
+---
+
 ## 🚀 Publicação no Cloudflare Pages
 
 1. Acesse o **Cloudflare Dashboard** → **Workers & Pages** → **Create application** → **Pages** → **Connect to Git**.

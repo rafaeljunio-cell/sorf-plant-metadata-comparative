@@ -1,0 +1,11 @@
+# Copie esta pasta para articles/<CODIGO>/ (ex.: articles/P5/) e preencha o que souber.
+# Pastas que começam com "_" são ignoradas pelo pipeline.
+# Tudo aqui é opcional, mas o que estiver preenchido tem prioridade sobre a IA.
+
+artigo: P5                      # código usado na coluna `artigo` e na `chave`
+DOI: 10.1038/nature14346        # Lauressergues et al. 2015 (miPEP171b / miPEP165a)
+species: Medicago truncatula
+ensembl_species: medicago_truncatula   # nome no Ensembl Plants, usado com --online
+# genome_version: MtrunA17r5.0         # se souber, evita ambiguidade nas coordenadas
+# orf_type: pri-miRNA-ORF              # força o tipo quando o artigo é só de miPEPs
+# source: P5                           # vai para a coluna `source` (padrão = artigo)

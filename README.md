@@ -1,5 +1,7 @@
 # sORF Plant Metadata: Manual vs IA
 
+## https://rafaeljunio-cell.github.io/sorf-plant-metadata-comparative/?fonte=comparar
+
 > **Portal comparativo e analítico para validação de anotação de pequenos quadros de leitura aberta (sORFs) em plantas: Curadoria Manual vs Extração por Inteligência Artificial.**
 
 ---

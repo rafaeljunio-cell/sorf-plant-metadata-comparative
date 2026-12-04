@@ -32,7 +32,9 @@ O QUE O SCRIPT FAZ
 - Remove linhas sem nenhum identificador do ORF (ID, sequência ou coordenada).
 - Gera a chave de pareamento: artigo + original_orf_id. Sem ID, usa
   transcrito + Start_orf + End_orf. Chaves repetidas recebem sufixo para não
-  perder linhas.
+  perder linhas. Para artigos em que Manual e IA usam IDs diferentes, a coluna
+  `chave` de artigos.csv pode ser "transcrito+sequencia" (transcript_id +
+  aa_orf_sequence).
 - Mostra um resumo do pareamento Manual x IA por artigo.
 """
 
@@ -208,8 +210,18 @@ def std_evidence(per_orf: str, original: str) -> str:
     return "Outra"
 
 
-def build_key(row) -> str:
+KEY_RULES = ("original_orf_id", "transcrito+sequencia")
+
+
+def build_key(row, rule: str = "original_orf_id") -> str:
     art = row["artigo"] or "sem_artigo"
+    if rule == "transcrito+sequencia":
+        # Para artigos em que Manual e IA usam IDs ou sistemas de coordenadas diferentes:
+        # o mesmo sORF tem o mesmo transcrito e o mesmo peptídeo nos dois lados.
+        tx = clean(row.get("transcript_id")) or clean(row.get("original_orf_name")).split(":")[0]
+        seq = clean(row.get("aa_orf_sequence")).upper().rstrip("*")
+        if tx and seq:
+            return f"{art}|{tx}|{seq}"
     oid = clean(row.get("original_orf_id"))
     if oid:
         return f"{art}|{oid}"
@@ -280,7 +292,12 @@ def process_file(filepath, output_csv, articles, label):
         df["evidence"] = [std_evidence(p, o) for p, o in zip(df.get("evidence_per_orf", [""] * len(df)),
                                                              df.get("original_evidence", [""] * len(df)))]
 
-    df["chave"] = df.apply(build_key, axis=1)
+    rules = {a["artigo"]: (a.get("chave") or "original_orf_id").strip() for a in articles}
+    for art, rule in rules.items():
+        if rule not in KEY_RULES:
+            print(f"    [!] Regra de chave '{rule}' desconhecida para {art}; usando original_orf_id.")
+            rules[art] = "original_orf_id"
+    df["chave"] = df.apply(lambda r: build_key(r, rules.get(r["artigo"], "original_orf_id")), axis=1)
     n_dup = dedupe_keys(df)
     if n_dup:
         print(f"    [!] {n_dup} linhas com chave repetida receberam sufixo #n.")
@@ -306,7 +323,7 @@ def process_metrics(filepath, output_csv):
 
 
 def report(manual, ia):
-    print("\n=== Pareamento Manual x IA (chave = artigo + original_orf_id) ===")
+    print("\n=== Pareamento Manual x IA ===")
     base = lambda s: s.str.replace(r"#\d+$", "", regex=True)
     km, ki = set(base(manual["chave"])), set(base(ia["chave"]))
     print(f"Total: manual={len(km)} ia={len(ki)} em comum={len(km & ki)}")

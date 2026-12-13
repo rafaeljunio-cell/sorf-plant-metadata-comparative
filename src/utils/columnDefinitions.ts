@@ -165,13 +165,19 @@ export const COLUMN_DEFINITIONS: Record<string, ColumnDefinition> = {
   evidence: {
     title: 'Evidência de Tradução (padronizada)',
     category: 'Validação Biológica',
-    description: 'Tipo de evidência de tradução do sORF, padronizado a partir de evidence_per_orf (ou original_evidence quando aquele está vazio): Ribo-seq (perfil de ribossomos, incluindo RiboTaper, RiboCode e CiPS), MS (espectrometria de massas) ou ambos.',
+    description: 'Tipo de evidência de tradução do sORF, padronizado a partir de evidence_per_orf (ou de original_evidence quando aquele está vazio ou não indica o tipo de evidência, como valores de FPKM): Ribo-seq (perfil de ribossomos, incluindo RiboTaper, RiboCode e CiPS), MS (espectrometria de massas) ou ambos.',
     example: 'Ribo-seq, MS, Ribo-seq + MS',
   },
   original_evidence: {
     title: 'Evidência Original',
     category: 'Validação Biológica',
     description: 'Descrição original do suporte experimental registrada no estudo primário de publicação.',
+  },
+  tissue: {
+    title: 'Tecido (padronizado)',
+    category: 'Expressão Biológica',
+    description: 'Tecido padronizado em inglês a partir de tissue_or_cell, para comparar Manual e IA mesmo quando um lado escreveu em português (folha = leaf, plântula = seedling, raiz = root). O texto original continua em tissue_or_cell.',
+    example: 'leaf, seedling, root, flower',
   },
   tissue_or_cell: {
     title: 'Tecido ou Linhagem Celular',

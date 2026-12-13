@@ -46,6 +46,7 @@ export interface ArticleInfo {
   artigo: string;
   especie: string;
   doi: string;
+  compara_coordenadas?: string; // 'nao' quando Manual e IA usam sistemas de coordenadas diferentes
 }
 
 export type SourceType = 'manual' | 'ia' | 'comparar';
@@ -60,6 +61,7 @@ export interface AlignedComparisonRow {
   iaRecord?: SorfRecord;
   divergentFields: string[]; // Lista de colunas que diferem
   hasDivergence: boolean;
+  coordSystemDiffers?: boolean; // coordenadas não comparadas (sistemas diferentes no artigo)
 }
 
 export interface MetricRecord {

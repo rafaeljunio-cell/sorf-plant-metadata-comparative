@@ -105,8 +105,8 @@ export default function App() {
   // Alinhamento comparativo calculado dinamicamente
   const alignedRows: AlignedComparisonRow[] = useMemo(() => {
     if (manualData.length === 0 && iaData.length === 0) return [];
-    return alignComparisonRecords(manualData, iaData, allColumns);
-  }, [manualData, iaData, allColumns]);
+    return alignComparisonRecords(manualData, iaData, allColumns, articles);
+  }, [manualData, iaData, allColumns, articles]);
 
   // Métricas de concordância calculadas dinamicamente
   const fieldAgreements: FieldAgreement[] = useMemo(() => {

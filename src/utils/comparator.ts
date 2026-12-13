@@ -1,4 +1,4 @@
-import { SorfRecord, AlignedComparisonRow, FieldAgreement, ArticleAgreement } from '../types/sorf';
+import { SorfRecord, AlignedComparisonRow, FieldAgreement, ArticleAgreement, ArticleInfo } from '../types/sorf';
 
 // Colunas de controle que não entram na comparação campo a campo
 // (quem preencheu, valores brutos guardados só para auditoria e a própria chave).
@@ -30,8 +30,34 @@ export function isEmptyValue(val: any): boolean {
 // de concordância, mas não marcam o par como divergente.
 export const CORE_COMPARE_COLUMNS = [
   'orf_type', 'Chr', 'Strand', 'Start_orf', 'End_orf', 'transcript_id', 'gene_id', 'gene_name',
-  'aa_lenght', 'orf_lenght', 'start_codon', 'aa_orf_sequence', 'nt_orf_sequence', 'evidence', 'tissue_or_cell',
+  'aa_lenght', 'orf_lenght', 'start_codon', 'aa_orf_sequence', 'nt_orf_sequence', 'evidence', 'tissue',
 ];
+
+// tissue é o tecido padronizado (leaf, seedling...) gerado pelo script de importação.
+// Se os CSVs forem antigos e não tiverem essa coluna, compara o texto original.
+function coreColumns(allColumns: string[]): string[] {
+  const cols = CORE_COMPARE_COLUMNS.filter((c) => allColumns.includes(c));
+  if (!allColumns.includes('tissue') && allColumns.includes('tissue_or_cell')) cols.push('tissue_or_cell');
+  return cols;
+}
+
+// Colunas que dependem do sistema de coordenadas (genoma x transcrito, base 0 x base 1,
+// com ou sem stop). Em artigos marcados com compara_coordenadas = nao em artigos.csv,
+// Manual e IA usaram sistemas diferentes, então essas colunas não entram na comparação.
+export const COORD_COLUMNS = new Set(['Start_orf', 'End_orf', 'orf_lenght', 'Start_gene', 'End_gene', 'Start', 'End']);
+
+export function articlesWithDifferentCoords(articles: ArticleInfo[] = []): Set<string> {
+  const no = new Set(['nao', 'não', 'no', 'false', '0']);
+  return new Set(
+    articles
+      .filter((a) => no.has(String(a.compara_coordenadas || '').trim().toLowerCase()))
+      .map((a) => a.artigo)
+  );
+}
+
+function skipField(row: AlignedComparisonRow, col: string): boolean {
+  return !!row.coordSystemDiffers && COORD_COLUMNS.has(col);
+}
 
 // Conflito = os dois lados preencheram e os valores diferem.
 // Campo vazio de um lado é lacuna de preenchimento, não divergência.
@@ -66,8 +92,10 @@ export function getRecordKey(rec: SorfRecord): string {
 export function alignComparisonRecords(
   manualList: SorfRecord[],
   iaList: SorfRecord[],
-  allColumns: string[]
+  allColumns: string[],
+  articles: ArticleInfo[] = []
 ): AlignedComparisonRow[] {
+  const diffCoords = articlesWithDifferentCoords(articles);
   const manualMap = new Map<string, SorfRecord>();
   const iaMap = new Map<string, SorfRecord>();
 
@@ -84,16 +112,19 @@ export function alignComparisonRecords(
   const allKeys = Array.from(new Set([...manualMap.keys(), ...iaMap.keys()]));
   
   // Colunas que serão inspecionadas quanto a divergências
-  const compareCols = CORE_COMPARE_COLUMNS.filter((c) => allColumns.includes(c));
+  const compareCols = coreColumns(allColumns);
 
   const rows: AlignedComparisonRow[] = allKeys.map((key) => {
     const manual = manualMap.get(key);
     const ia = iaMap.get(key);
     const artigo = manual?.artigo || ia?.artigo || 'sem_artigo';
 
+    const coordSystemDiffers = diffCoords.has(artigo);
+
     if (manual && ia) {
       const divergentFields: string[] = [];
       for (const col of compareCols) {
+        if (coordSystemDiffers && COORD_COLUMNS.has(col)) continue;
         if (isConflict(manual[col], ia[col])) {
           divergentFields.push(col);
         }
@@ -106,6 +137,7 @@ export function alignComparisonRecords(
         iaRecord: ia,
         divergentFields,
         hasDivergence: divergentFields.length > 0,
+        coordSystemDiffers,
       };
     } else if (manual && !ia) {
       return {
@@ -148,6 +180,7 @@ export function calculateFieldAgreements(
     let concordantCount = 0;
     let totalCompared = 0;
     commonRows.forEach((row) => {
+      if (skipField(row, col)) return;
       const a = row.manualRecord?.[col];
       const b = row.iaRecord?.[col];
       if (isEmptyValue(a) && isEmptyValue(b)) return;
@@ -184,6 +217,7 @@ export function calculateArticleAgreements(alignedRows: AlignedComparisonRow[]):
       if (row.manualRecord && row.iaRecord) {
         const keys = Object.keys(row.manualRecord).filter(isComparableColumn);
         keys.forEach((k) => {
+          if (skipField(row, k)) return;
           const a = row.manualRecord?.[k];
           const b = row.iaRecord?.[k];
           if (isEmptyValue(a) && isEmptyValue(b)) return;

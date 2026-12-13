@@ -1,5 +1,6 @@
 import React, { useState, useMemo, useRef, useDeferredValue } from 'react';
 import { AlignedComparisonRow, ArticleInfo } from '../types/sorf';
+import { COORD_COLUMNS } from '../utils/comparator';
 import { Search, AlertTriangle, CheckCircle2, ChevronLeft, ChevronRight, Eye } from 'lucide-react';
 import { ColumnHeaderWithTooltip } from './ColumnHeaderWithTooltip';
 
@@ -303,17 +304,26 @@ export const CompareView: React.FC<CompareViewProps> = ({
                               Idêntico
                             </span>
                           )}
+                          {row.status === 'both' && row.coordSystemDiffers && (
+                            <span
+                              className="ml-1 px-1 py-0.5 rounded bg-slate-100 text-slate-500 border border-slate-300 text-[9px]"
+                              title="Neste artigo, Manual e IA usaram sistemas de coordenadas diferentes (ex.: transcrito x genoma). Start, End e tamanho em nt não são comparados."
+                            >
+                              coord. ≠
+                            </span>
+                          )}
                         </td>
                         {compareColumns.map((col) => {
                           const val = rec ? rec[col] : '—';
                           const isDiff = row.divergentFields.includes(col);
+                          const coordSkipped = !!row.coordSystemDiffers && COORD_COLUMNS.has(col);
                           return (
                             <td
                               key={col}
                               className={`py-1.5 px-2.5 whitespace-nowrap max-w-xs truncate transition-colors ${
-                                isDiff ? (isHovered ? 'cell-diff-active' : 'bg-amber-100/70 text-amber-950 font-semibold') : ''
+                                isDiff ? (isHovered ? 'cell-diff-active' : 'bg-amber-100/70 text-amber-950 font-semibold') : coordSkipped ? 'text-slate-400' : ''
                               }`}
-                              title={String(val ?? '')}
+                              title={coordSkipped ? `${String(val ?? '')} (sistema de coordenadas diferente entre Manual e IA; não comparado)` : String(val ?? '')}
                             >
                               {val ?? 'NA'}
                             </td>
@@ -424,17 +434,26 @@ export const CompareView: React.FC<CompareViewProps> = ({
                               Idêntico
                             </span>
                           )}
+                          {row.status === 'both' && row.coordSystemDiffers && (
+                            <span
+                              className="ml-1 px-1 py-0.5 rounded bg-slate-100 text-slate-500 border border-slate-300 text-[9px]"
+                              title="Neste artigo, Manual e IA usaram sistemas de coordenadas diferentes (ex.: transcrito x genoma). Start, End e tamanho em nt não são comparados."
+                            >
+                              coord. ≠
+                            </span>
+                          )}
                         </td>
                         {compareColumns.map((col) => {
                           const val = rec ? rec[col] : '—';
                           const isDiff = row.divergentFields.includes(col);
+                          const coordSkipped = !!row.coordSystemDiffers && COORD_COLUMNS.has(col);
                           return (
                             <td
                               key={col}
                               className={`py-1.5 px-2.5 whitespace-nowrap max-w-xs truncate transition-colors ${
-                                isDiff ? (isHovered ? 'cell-diff-active' : 'bg-amber-100/70 text-amber-950 font-semibold') : ''
+                                isDiff ? (isHovered ? 'cell-diff-active' : 'bg-amber-100/70 text-amber-950 font-semibold') : coordSkipped ? 'text-slate-400' : ''
                               }`}
-                              title={String(val ?? '')}
+                              title={coordSkipped ? `${String(val ?? '')} (sistema de coordenadas diferente entre Manual e IA; não comparado)` : String(val ?? '')}
                             >
                               {val ?? 'NA'}
                             </td>

@@ -28,7 +28,10 @@ O QUE O SCRIPT FAZ
   abaixo apenas padronizam valores já preenchidos, e as originais são mantidas.
 - Cria colunas derivadas para consulta e filtros:
     orf_type  : uORF, dORF, lncORF, ncORF, uoORF, doORF, iORF, novo (ou combinações)
-    evidence  : Ribo-seq, MS, Ribo-seq + MS
+    evidence  : Ribo-seq, MS, Ribo-seq + MS (de evidence_per_orf ou, se ele não
+                indicar o tipo, de original_evidence)
+    tissue    : tecido padronizado em inglês (leaf, seedling, root...), a partir
+                de tissue_or_cell, para comparar "folha" com "leaf"
 - Remove linhas sem nenhum identificador do ORF (ID, sequência ou coordenada).
 - Gera a chave de pareamento: artigo + original_orf_id. Sem ID, usa
   transcrito + Start_orf + End_orf. Chaves repetidas recebem sufixo para não
@@ -56,7 +59,7 @@ PREFERRED_SHEETS = ("tabela_completa", "dados", "data", "manual", "ia")
 # Ordem das colunas no CSV final (as que não existirem são ignoradas;
 # colunas extras da planilha vão para o fim).
 COLUMN_ORDER = [
-    "chave", "artigo", "species", "orf_type", "evidence",
+    "chave", "artigo", "species", "orf_type", "evidence", "tissue",
     "original_orf_id", "original_orf_name", "original_orf_type",
     "transcript_id", "gene_id", "gene_name",
     "Chr", "Strand", "Start_orf", "End_orf", "Start_gene", "End_gene", "coord_system",
@@ -195,8 +198,8 @@ def std_orf_type(val: str) -> str:
     return " / ".join(found) if found else clean(val)
 
 
-def std_evidence(per_orf: str, original: str) -> str:
-    s = (clean(per_orf) or clean(original)).lower()
+def classify_evidence(s: str) -> str:
+    s = clean(s).lower()
     if not s:
         return ""
     ribo = bool(re.search(r"ribo|cips|footprint|periodicity", s))
@@ -208,6 +211,48 @@ def std_evidence(per_orf: str, original: str) -> str:
     if ms:
         return "MS"
     return "Outra"
+
+
+def std_evidence(per_orf: str, original: str) -> str:
+    # evidence_per_orf às vezes guarda valores (ex.: FPKM por condição) em vez do tipo
+    # de evidência; nesse caso o tipo vem de original_evidence.
+    ev = classify_evidence(per_orf)
+    if ev in ("", "Outra"):
+        ev = classify_evidence(original) or ev
+    return ev
+
+
+# Tecido padronizado (em inglês, como na curadoria manual), para comparar
+# "folha" com "leaf". Ordem importa: o primeiro termo encontrado vence.
+TISSUE_TOKENS = [
+    (r"pl[aâ]ntula|seedling", "seedling"),
+    (r"folha|leaf|leaves|foliar", "leaf"),
+    (r"raiz|ra[ií]zes|root", "root"),
+    (r"n[oó]dulo|nodule", "nodule"),
+    (r"flor\b|flores|flower|inflorescen", "flower"),
+    (r"fruto|fruit", "fruit"),
+    (r"semente|seed\b|seeds|grain|gr[aã]o", "seed"),
+    (r"caule|stem", "stem"),
+    (r"pólen|polen|pollen", "pollen"),
+    (r"endosperm", "endosperm"),
+    (r"embri[aã]o|embryo", "embryo"),
+    (r"calo\b|callus", "callus"),
+    (r"suspens[aã]o celular|cell suspension|cell culture", "cell culture"),
+]
+
+
+def std_tissue(val: str) -> str:
+    s = clean(val)
+    if not s:
+        return ""
+    found = []
+    for part in re.split(r"[;|/,]", s.lower()):
+        for pat, label in TISSUE_TOKENS:
+            if re.search(pat, part):
+                if label not in found:
+                    found.append(label)
+                break
+    return " / ".join(sorted(found)) if found else s
 
 
 KEY_RULES = ("original_orf_id", "transcrito+sequencia")
@@ -288,6 +333,8 @@ def process_file(filepath, output_csv, articles, label):
     # Colunas derivadas
     if "original_orf_type" in df.columns:
         df["orf_type"] = df["original_orf_type"].map(std_orf_type)
+    if "tissue_or_cell" in df.columns:
+        df["tissue"] = df["tissue_or_cell"].map(std_tissue)
     if "evidence_per_orf" in df.columns or "original_evidence" in df.columns:
         df["evidence"] = [std_evidence(p, o) for p, o in zip(df.get("evidence_per_orf", [""] * len(df)),
                                                              df.get("original_evidence", [""] * len(df)))]
@@ -360,7 +407,7 @@ def main() -> int:
     ia = process_file(ia_in, os.path.join(args.output_dir, "ia.csv"), articles, "IA") if ia_in else None
     art_in = args.artigos or os.path.join(args.input_dir, "artigos.csv")
     if os.path.exists(art_in):
-        cols = ["artigo", "especie", "doi"]
+        cols = ["artigo", "especie", "doi", "compara_coordenadas"]
         pd.read_csv(art_in, dtype=str, keep_default_na=False).reindex(columns=cols).fillna("") \
             .to_csv(os.path.join(args.output_dir, "artigos.csv"), index=False, encoding="utf-8")
     if met_in:
